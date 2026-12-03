@@ -1,5 +1,11 @@
 # Integración gráfica de SIS-INF
 
+Actualización del 03/12/2026: la primera entrega de la auditoría valida los
+expedientes antes de cargarlos, recupera respaldos válidos y muestra avisos de
+guardado. El modo adulto, el pulido general de interfaz y las propuestas de
+equilibrio continúan pendientes. Alcance, responsables, material institucional
+faltante y criterios de cierre en [Recuperación y protección de partidas](AUDITORIA_GUARDADO.md).
+
 Actualización de motor del 06/11/2026: implementados los contratos de pisos,
 rutinas de NPC, caricias, rareza persistente 1/100 y logros de exploración.
 Estado, límites, campos para frontend y verificaciones en

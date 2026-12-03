@@ -4,6 +4,23 @@ La primera revisión llega al commit `2868d19`. La entrada del 21 de noviembre r
 
 La bitácora sigue las fechas de los commits en UTC−04:00. El [historial de pushes](HISTORIAL_PUSHES.md) registra los envíos y el [historial técnico](HISTORIAL_COMMITS.md) conserva sus mensajes y archivos. Las horas de Git son marcas del registro. Las notas personales entre comillas proceden de los mensajes originales.
 
+## 3 de diciembre de 2026: Recuperación de partidas dañadas
+
+**Base:** `d0d414a`. Cambios sin commit al registrar la comprobación local.
+
+La auditoría externa propuso comenzar por el guardado. La revisión de la copia
+local confirmó que ya existía una validación parcial, pero el constructor no
+la aplicaba y un expediente inválido con JSON legible impedía usar el respaldo.
+Se validan los candidatos antes de elegirlos, se conserva ocupado un espacio
+dañado y se informa al recuperar una copia. Los logros globales usan temporal
+y copias de corrupción que no sustituyen archivos anteriores. El fallo al
+actualizar un respaldo deja un aviso sin cancelar el guardado principal.
+
+Pasaron las 33 suites con 113.604 aserciones y se revisó una captura gráfica
+del aviso de recuperación. Las propuestas de contenido adulto, equilibrio y
+rediseño general conservan su estado pendiente y responsables en
+[Recuperación y protección de partidas](AUDITORIA_GUARDADO.md).
+
 ## 21 de octubre de 2026: Cambio de rumbo: el juego
 
 **Commits:** `3dc9d7d`.

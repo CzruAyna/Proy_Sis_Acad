@@ -351,6 +351,10 @@ func _test_full_real_curricula() -> void:
 			for key in sim.state["enrollments"].keys():
 				_answer_course(sim, str(key), 3)
 			_check(sim.close_term()["ok"], "Cierre real: " + str(plan))
+			var copy: Dictionary = JSON.parse_string(JSON.stringify(sim.profile))
+			_check(Simulation.validate_profile(copy)["ok"], "Expediente válido tras cada semestre: " + str(plan))
+			sim = Simulation.new(copy)
+			_check(sim.load_error.is_empty(), "Recorrido continúa después de recargar: " + str(plan))
 		_check(sim.state["studies_complete"], "Cada malla se puede concluir: " + str(plan))
 		_check(not sim.state["graduated"], "Concluir cada malla no entrega título automáticamente")
 		_check(sim.excellence()["ok"], "Recorrido limpio habilita excelencia: " + str(plan))

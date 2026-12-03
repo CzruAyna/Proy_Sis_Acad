@@ -5,6 +5,8 @@ const Procedures = preload("res://scripts/simulation_procedures.gd")
 const VERSION := 2
 const PASS_MARK := 51.0
 const EXCELLENCE_THRESHOLD := 65.0
+# Parámetro de carga del juego; su respaldo institucional sigue pendiente.
+const EXTRA_LOAD_MIN_AVERAGE := 65.0
 const MAX_APPLICATIONS := 3
 
 var profile: Dictionary
@@ -13,6 +15,125 @@ var courses: Dictionary = {}
 var plans: Dictionary = {}
 var _approved: Dictionary = {}
 var _failed: Dictionary = {}
+var load_error := ""
+
+
+static func _integer_at_least(value: Variant, minimum: int) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) == floorf(float(value)) and float(value) >= minimum and float(value) < 9223372036854775807.0
+
+
+static func _score_valid(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) <= 100.0
+
+
+static func _fields_valid(record: Variant, fields: Dictionary) -> bool:
+	if not record is Dictionary:
+		return false
+	for key in fields:
+		if not record.has(key) or typeof(record[key]) != fields[key]:
+			return false
+	return true
+
+
+static func state_is_valid(data: Variant) -> bool:
+	if not data is Dictionary or not _integer_at_least(data.get("version"), 1) or data["version"] != VERSION:
+		return false
+	if not _integer_at_least(data.get("term"), 1) or not _integer_at_least(data.get("next_id"), 1):
+		return false
+	if not ["INSCRIPCION", "CURSANDO", "TITULADO"].has(data.get("phase")):
+		return false
+	for key in ["had_failure", "legacy_incomplete", "studies_complete", "graduated", "unlocked_all"]:
+		if not data.get(key) is bool:
+			return false
+	for key in ["history", "procedures", "permissions", "applications", "assignments", "plan_changes", "benefits"]:
+		if not data.get(key) is Array:
+			return false
+		for record in data[key]:
+			if not record is Dictionary:
+				return false
+	for key in ["enrollments", "documents", "receipts"]:
+		if not data.get(key) is Dictionary:
+			return false
+	for record in data["history"]:
+		if not _fields_valid(record, {"course_id": TYPE_STRING, "passed": TYPE_BOOL}) or not record.has("score") or not _integer_at_least(record.get("term"), 0):
+			return false
+		if record["score"] != null and not _score_valid(record["score"]):
+			return false
+		if record.has("credits") and (not (record["credits"] is int or record["credits"] is float) or not is_finite(float(record["credits"])) or float(record["credits"]) <= 0.0):
+			return false
+	for entry in data["enrollments"].values():
+		if not _fields_valid(entry, {"answers": TYPE_ARRAY, "regulars": TYPE_ARRAY, "origin": TYPE_STRING}) or not entry.has("score") or entry["answers"].size() > 3:
+			return false
+		if entry["score"] != null and not _score_valid(entry["score"]):
+			return false
+		if (entry["answers"].size() == 3) != (entry["score"] != null):
+			return false
+		for answer in entry["answers"]:
+			if not _score_valid(answer):
+				return false
+		for regular in entry["regulars"]:
+			if not regular is String:
+				return false
+		if entry.has("parallel") and (not _integer_at_least(entry["parallel"], 0) or entry["parallel"] > 2):
+			return false
+	for request in data["procedures"]:
+		if not _fields_valid(request, {"id": TYPE_STRING, "kind": TYPE_STRING, "status": TYPE_STRING, "steps": TYPE_ARRAY, "payload": TYPE_DICTIONARY, "events": TYPE_ARRAY}):
+			return false
+		if not _integer_at_least(request.get("term"), 1) or not _integer_at_least(request.get("step"), 0) or request["step"] > request["steps"].size():
+			return false
+		var definition := Procedures.definition(request["kind"])
+		if definition.is_empty() or request["steps"] != definition["steps"] or not ["PENDIENTE", "OBSERVADO", "COMPLETADO", "CANCELADO", "VENCIDO"].has(request["status"]):
+			return false
+		var payload_fields := {
+			"carta": {"course_id": TYPE_STRING, "source_plan": TYPE_STRING, "reason": TYPE_STRING},
+			"otra_carrera": {"course_id": TYPE_STRING, "source_plan": TYPE_STRING, "reason": TYPE_STRING},
+			"mencion": {"mention_id": TYPE_STRING, "source_plan": TYPE_STRING},
+			"carrera": {"program_id": TYPE_STRING, "mention_id": TYPE_STRING, "source_plan": TYPE_STRING},
+			"auxiliatura": {"application_id": TYPE_STRING, "course_id": TYPE_STRING},
+			"trabajo_auxiliar": {"assignment_id": TYPE_STRING},
+			"excelencia": {"plan_id": TYPE_STRING}, "tesis": {"plan_id": TYPE_STRING}, "proyecto": {"plan_id": TYPE_STRING}
+		}
+		if not _fields_valid(request["payload"], payload_fields.get(request["kind"], {})):
+			return false
+		var payload: Dictionary = request["payload"]
+		if payload.has("sessions") and (not _integer_at_least(payload["sessions"], 0) or payload["sessions"] > 3):
+			return false
+		if payload.has("defense_answers"):
+			if not payload["defense_answers"] is Array or payload["defense_answers"].size() > 3:
+				return false
+			for answer in payload["defense_answers"]:
+				if not _score_valid(answer):
+					return false
+		for event in request["events"]:
+			if not event is Dictionary:
+				return false
+	for record in data["permissions"]:
+		if not _fields_valid(record, {"course_id": TYPE_STRING, "request_id": TYPE_STRING, "reason": TYPE_STRING}) or not _integer_at_least(record.get("term"), 1):
+			return false
+	for record in data["documents"].values():
+		if not _fields_valid(record, {"kind": TYPE_STRING, "request_id": TYPE_STRING, "term_specific": TYPE_BOOL}) or not _integer_at_least(record.get("term"), 1) or not _integer_at_least(record.get("history_size"), 0):
+			return false
+	for record in data["receipts"].values():
+		if not _fields_valid(record, {"id": TYPE_STRING, "concept": TYPE_STRING, "request_id": TYPE_STRING}) or not _integer_at_least(record.get("term"), 1):
+			return false
+	for record in data["applications"]:
+		if not _fields_valid(record, {"id": TYPE_STRING, "course_id": TYPE_STRING, "status": TYPE_STRING, "answers": TYPE_ARRAY, "candidates": TYPE_ARRAY, "parallels": TYPE_ARRAY}) or not _integer_at_least(record.get("term"), 1):
+			return false
+		if record["answers"].size() > 3:
+			return false
+		for answer in record["answers"]:
+			if not _score_valid(answer):
+				return false
+		for candidate in record["candidates"]:
+			if not candidate is Dictionary or not _score_valid(candidate.get("score")) or not _score_valid(candidate.get("subject_mark")):
+				return false
+		for parallel in record["parallels"]:
+			if not parallel is String:
+				return false
+	for record in data["assignments"]:
+		if not _fields_valid(record, {"id": TYPE_STRING, "course_id": TYPE_STRING, "status": TYPE_STRING, "parallel": TYPE_STRING, "teacher": TYPE_STRING}) or not _integer_at_least(record.get("term"), 1):
+			return false
+	return true
 
 
 static func validate_profile(saved: Dictionary) -> Dictionary:
@@ -23,45 +144,38 @@ static func validate_profile(saved: Dictionary) -> Dictionary:
 	for key in ["passed_subjects", "failed_subjects", "chanchullo_used"]:
 		if saved.has(key) and not saved[key] is Array:
 			return {"ok": false, "message": "El archivo tiene un historial antiguo inválido."}
+		for entry in saved.get(key, []):
+			if not entry is String:
+				return {"ok": false, "message": "El historial antiguo contiene una materia inválida."}
 	if not saved.has("simulation"):
 		return {"ok": true}
 	var data: Variant = saved["simulation"]
-	if not data is Dictionary or int(data.get("version", 0)) != VERSION:
+	if not data is Dictionary or not _integer_at_least(data.get("version"), 1) or data["version"] != VERSION:
 		return {"ok": false, "message": "El formato de simulación no es compatible; se conserva el archivo sin convertirlo."}
-	for key in ["history", "procedures", "permissions", "applications", "assignments", "plan_changes", "benefits"]:
-		if not data.get(key) is Array:
-			return {"ok": false, "message": "Falta una colección del expediente: " + key}
-		for item in data[key]:
-			if not item is Dictionary:
-				return {"ok": false, "message": "El expediente contiene un registro inválido: " + key}
-	for key in ["enrollments", "documents", "receipts"]:
-		if not data.get(key) is Dictionary:
-			return {"ok": false, "message": "Falta el registro de " + key}
-	for key in ["had_failure", "legacy_incomplete", "studies_complete", "graduated", "unlocked_all"]:
-		if not data.get(key) is bool:
-			return {"ok": false, "message": "Falta un estado de la simulación: " + key}
-	if int(data.get("term", 0)) < 1 or int(data.get("next_id", 0)) < 1 or not ["INSCRIPCION", "CURSANDO", "TITULADO"].has(data.get("phase")):
-		return {"ok": false, "message": "El semestre o la fase guardados no son válidos."}
-	for record in data["history"]:
-		if not record.get("course_id") is String or not record.get("passed") is bool or not record.has("score") or not record.has("term"):
-			return {"ok": false, "message": "El historial académico contiene un resultado incompleto."}
+	if not state_is_valid(data):
+		return {"ok": false, "message": "El expediente guardado contiene tipos, rangos o registros inválidos; se conserva sin reiniciarlo."}
 	for key in data["enrollments"]:
 		var parts := str(key).split("/")
-		var entry: Variant = data["enrollments"][key]
 		if parts.size() != 3 or Catalog.subject_by_sigla(parts[0], parts[2], parts[1]).is_empty():
 			return {"ok": false, "message": "Una materia inscrita no existe en el catálogo actual."}
-		if not entry is Dictionary or not entry.get("answers") is Array or not entry.get("regulars") is Array or not entry.has("score") or not entry.has("origin") or entry["answers"].size() > 3:
-			return {"ok": false, "message": "Una inscripción guardada está incompleta."}
-	for request in data["procedures"]:
-		if not request.get("steps") is Array or not request.get("payload") is Dictionary or not request.get("events") is Array or not request.has("kind") or not request.has("id") or not request.has("status") or not request.has("step") or not request.has("term"):
-			return {"ok": false, "message": "Un trámite guardado está incompleto."}
 	return {"ok": true}
 
 
 func _init(saved_profile: Dictionary, fixture_courses: Array = []) -> void:
 	profile = saved_profile
 	_build_catalog(fixture_courses)
-	if profile.get("simulation") is Dictionary and int(profile["simulation"].get("version", 0)) == VERSION:
+	for key in ["passed_subjects", "failed_subjects", "chanchullo_used"]:
+		if profile.has(key) and not profile[key] is Array:
+			load_error = "El historial antiguo no es válido; se conserva sin modificar."
+			return
+	if profile.has("simulation") and not state_is_valid(profile["simulation"]):
+		load_error = "El expediente guardado no es válido; no se ha reiniciado ni modificado."
+		return
+	if profile.has("simulation"):
+		for key in profile["simulation"]["enrollments"]:
+			if not courses.has(key):
+				load_error = "Una materia inscrita no existe en el catálogo; se conserva el expediente."
+				return
 		state = profile["simulation"]
 		_refresh_indexes()
 		if int(state["term"]) == 1 and state["phase"] == "INSCRIPCION":
@@ -207,7 +321,7 @@ func average(previous_term: bool = false) -> Variant:
 
 func load_limit() -> int:
 	var prior: Variant = average(true)
-	return 7 if prior != null and float(prior) >= 65.0 else 6
+	return 7 if prior != null and float(prior) >= EXTRA_LOAD_MIN_AVERAGE else 6
 
 
 func _has_permission(key: String) -> bool:

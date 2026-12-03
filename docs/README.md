@@ -17,6 +17,7 @@ del juego, consultar [Simulación individual](SIMULACION_ESTUDIANTE.md).
 | [Automatización](AUTOMATIZACION.md) | Suites, empaquetado por plataforma y comprobación de los archivos. |
 | [Instaladores de la beta](INSTALADORES_BETA.md) | Paquetes por sistema, compilación, pruebas y pendientes. |
 | [Simulación individual](SIMULACION_ESTUDIANTE.md) | Reglas y estados del recorrido individual en Godot. |
+| [Recuperación y protección de partidas](AUDITORIA_GUARDADO.md) | Validación de expedientes, respaldos, perfil global, pruebas y propuestas pendientes de la auditoría. |
 | [Diseño visual](DISENO_VISUAL_CAMPUS.md) | Identidad, grafos, navegación y comportamiento visual acordados. |
 | [Ruptura y emblema geométrico](DISENO_RUPTURA_Y_EMBLEMA.md) | Terminal interior, botones translúcidos, erosión progresiva, emblema animado y verificaciones. |
 | [Tareas de frontend](ALCANCE_FRONTEND.md) | Qué puede asumir interfaz, ejemplos de encargos y coordinación con motor/backend. |

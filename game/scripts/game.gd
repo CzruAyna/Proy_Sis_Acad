@@ -11,6 +11,7 @@ const Simulation = preload("res://scripts/student_simulation.gd")
 const SimulationCommands = preload("res://scripts/simulation_commands.gd")
 const SimulationProcedures = preload("res://scripts/simulation_procedures.gd")
 const SimulationSaveStore = preload("res://scripts/simulation_save_store.gd")
+const GlobalProfileStore = preload("res://scripts/global_profile_store.gd")
 const CareerStoryUI = preload("res://scripts/career_story_ui.gd")
 const ExplorationUI = preload("res://scripts/campus_exploration_ui.gd")
 const CareerPresentationView = preload("res://scripts/career_presentation_view.gd")
@@ -111,6 +112,8 @@ var _save_failed := false
 var simulation: RefCounted
 var simulation_console: Control
 var save_store := SimulationSaveStore.new()
+var global_store := GlobalProfileStore.new(GLOBAL_PROFILE_PATH)
+var _global_profile_notice := ""
 var global_profile: Dictionary = {"achievements": [], "completed_programs": [], "completed_subjects": []}
 var active_slot := 0
 var selected_faculty := ""
@@ -159,6 +162,8 @@ func _ready() -> void:
 	DisplayServer.set_icon(APP_ICON.get_image())
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
 	_show_main()
+	if not _global_profile_notice.is_empty():
+		_show_storage_notice(_global_profile_notice)
 	queue_redraw()
 
 
@@ -977,11 +982,9 @@ func _save_settings() -> void:
 
 
 func _load_global_profile() -> void:
-	global_profile = {"achievements": [], "completed_programs": [], "completed_subjects": []}
-	if FileAccess.file_exists(GLOBAL_PROFILE_PATH):
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(GLOBAL_PROFILE_PATH))
-		if parsed is Dictionary:
-			global_profile = parsed
+	var loaded := global_store.load_profile()
+	global_profile = loaded["profile"]
+	_global_profile_notice = loaded["message"]
 	var changed := Achievements.ensure_profile(global_profile)
 	for slot in range(1, SAVE_COUNT + 1):
 		var saved := _read_save(slot, "solo")
@@ -1025,10 +1028,24 @@ func _record_completed_career(program_id: String, career_title: String, persist:
 
 
 func _save_global_profile() -> void:
-	var file := FileAccess.open(GLOBAL_PROFILE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(global_profile, "\t"))
-		file.close()
+	var result := global_store.save_profile(global_profile)
+	if result != OK:
+		var message := "No se pudieron guardar los logros globales: " + error_string(result)
+		if not _global_profile_notice.contains(message):
+			_global_profile_notice += ("\n" if not _global_profile_notice.is_empty() else "") + message
+			if is_node_ready():
+				_show_storage_notice(message)
+
+
+func _show_storage_notice(message: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.name = "StorageNotice"
+	dialog.title = "Aviso de guardado"
+	dialog.dialog_text = message
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(560, 180))
 
 
 func _show_global_achievements(back: Callable = Callable(), _menu_backdrop: bool = true) -> void:
@@ -1737,17 +1754,23 @@ func _show_slots(mode: String) -> void:
 	var rows := _add_compact_list(content)
 	for slot in range(1, SAVE_COUNT + 1):
 		var save := _read_save(slot, "solo")
+		var damaged := save.is_empty() and save_store.has_slot_data(slot)
 		var card := _card(rows)
 		var row := HBoxContainer.new()
 		card.add_child(row)
 		var description := "Espacio %d · vacío" % slot
+		if damaged:
+			description = "Espacio %d · archivo dañado; se conserva" % slot
 		if not save.is_empty():
 			var program := Catalog.program_by_id(str(save.get("program_id", "")))
 			description = "Espacio %d · %s · %s" % [slot, save.get("player_name", "Estudiante"), program.get("name", "Carrera")]
 		var label := _label(description, 16)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
-		if save.is_empty():
+		if damaged:
+			_add_menu_button(row, "Revisar", _open_slot.bind(slot, "solo"), true, 42)
+			_add_button(row, "Borrar", _delete_slot.bind(slot, "solo"), false, 42)
+		elif save.is_empty():
 			_add_menu_button(row, "Nueva", _begin_new_game.bind(slot), true, 42)
 		else:
 			_add_menu_button(row, "Continuar", _open_slot.bind(slot, "solo", true), true, 42)
@@ -1755,6 +1778,9 @@ func _show_slots(mode: String) -> void:
 
 
 func _begin_new_game(slot: int) -> void:
+	if save_store.has_slot_data(slot):
+		_show_slots("solo")
+		return
 	_save_profile()
 	if _save_failed:
 		_show_result("No se pudo guardar", _save_feedback, false, _show_solo_hub)
@@ -1775,8 +1801,12 @@ func _open_slot(slot: int, mode: String, into_world: bool = false) -> void:
 		_show_result("No se pudo guardar", _save_feedback, false, _show_solo_hub)
 		return
 	var loaded := _read_save(slot, mode)
+	var read_result := save_store.read_slot_result(slot)
 	if loaded.is_empty():
-		_show_slots(mode)
+		if read_result["status"] == "invalid":
+			_show_result("No se pudo cargar la partida", read_result["message"], false, _show_solo_slots)
+		else:
+			_show_slots(mode)
 		return
 	var validation := Simulation.validate_profile(loaded)
 	if not validation["ok"]:
@@ -1788,6 +1818,9 @@ func _open_slot(slot: int, mode: String, into_world: bool = false) -> void:
 	active_slot = slot
 	simulation = Simulation.new(current_profile)
 	campus_ui = null
+	if read_result["status"] == "recovered":
+		_show_result("Partida recuperada", read_result["message"], true, _show_exploration if into_world else _show_solo_hub)
+		return
 	_save_profile()
 	if into_world:
 		_show_exploration()
@@ -1823,7 +1856,7 @@ func _remove_slot(slot: int, mode: String, dialog: ConfirmationDialog) -> void:
 
 func _find_free_slot(mode: String) -> int:
 	for slot in range(1, SAVE_COUNT + 1):
-		if _read_save(slot, mode).is_empty():
+		if _read_save(slot, mode).is_empty() and not save_store.has_slot_data(slot):
 			return slot
 	return 0
 
@@ -2175,7 +2208,7 @@ func _exit_game() -> void:
 func _show_result(title: String, body: String, positive: bool, next: Callable) -> void:
 	var content := _make_page(title, "", Callable(self, "_show_solo_hub"))
 	var card := _card(content)
-	card.add_child(_label(body, 20, GREEN if positive else INK, true))
+	card.add_child(_label(body, 20, _current_theme.get("text", Color("#e9fbff")), true))
 	_add_button(content, "Continuar", next, true, 62)
 
 
@@ -2205,6 +2238,9 @@ func _save_profile() -> void:
 		push_error("No se pudo guardar la partida: %s." % error_string(result))
 	else:
 		_save_feedback = "Guardado · " + Time.get_time_string_from_system()
+		if not save_store.last_warning.is_empty():
+			_save_feedback += " · " + save_store.last_warning
+			_show_storage_notice(save_store.last_warning)
 		_refresh_global_achievements()
 
 

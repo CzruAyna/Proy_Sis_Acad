@@ -1,7 +1,10 @@
 extends RefCounted
 
+const Simulation = preload("res://scripts/student_simulation.gd")
+
 var directory: String
 var slot_count: int
+var last_warning := ""
 
 
 func _init(save_directory: String = "user://partidas", count: int = 3) -> void:
@@ -14,19 +17,50 @@ func path(slot: int) -> String:
 
 
 func read_slot(slot: int) -> Dictionary:
+	return read_slot_result(slot)["profile"]
+
+
+func has_slot_data(slot: int) -> bool:
 	if slot < 1 or slot > slot_count:
-		return {}
+		return false
+	for candidate in [path(slot), path(slot) + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			return true
+	var legacy_path := "%s/partida_%d.json" % [directory, slot]
+	if not FileAccess.file_exists(legacy_path):
+		return false
+	var legacy: Variant = _parse_file(legacy_path)
+	return not legacy is Dictionary or legacy.get("mode", "solo") == "solo"
+
+
+func read_slot_result(slot: int) -> Dictionary:
+	var result := {"profile": {}, "status": "empty", "message": "", "source": ""}
+	if slot < 1 or slot > slot_count:
+		return result
+	var invalid := false
 	for candidate in [path(slot), path(slot) + ".bak", "%s/partida_%d.json" % [directory, slot]]:
 		if not FileAccess.file_exists(candidate):
 			continue
 		var parsed: Variant = _parse_file(candidate)
-		if parsed is Dictionary and str(parsed.get("mode", "solo")) == "solo":
-			return parsed
-	return {}
+		if candidate.ends_with("/partida_%d.json" % slot) and parsed is Dictionary and parsed.get("mode", "solo") != "solo":
+			continue
+		if parsed is Dictionary and parsed.get("mode", "solo") == "solo" and Simulation.validate_profile(parsed)["ok"] and parsed.get("slot", slot) == slot:
+			result["profile"] = parsed
+			result["source"] = candidate
+			result["status"] = "recovered" if invalid else "ok"
+			if invalid:
+				result["message"] = "Se recuperó una copia válida de la partida. Puede faltar el progreso del último guardado. El archivo dañado se conserva hasta que vuelvas a guardar."
+			return result
+		invalid = true
+	if invalid:
+		result["status"] = "invalid"
+		result["message"] = "La partida y sus copias no contienen un expediente válido. Los archivos se conservaron; este espacio no está vacío."
+	return result
 
 
 func save_slot(slot: int, profile: Dictionary) -> Error:
-	if slot < 1 or slot > slot_count or profile.is_empty() or int(profile.get("slot", slot)) != slot or profile.get("mode", "solo") != "solo":
+	last_warning = ""
+	if slot < 1 or slot > slot_count or profile.is_empty() or profile.get("slot", slot) != slot or profile.get("mode", "solo") != "solo" or not Simulation.validate_profile(profile)["ok"]:
 		return ERR_INVALID_PARAMETER
 	var create_error := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
 	if create_error != OK:
@@ -42,10 +76,12 @@ func save_slot(slot: int, profile: Dictionary) -> Error:
 	file.close()
 	if write_error != OK:
 		return write_error
-	if FileAccess.file_exists(target) and _parse_file(target) is Dictionary:
-		var backup_error := DirAccess.copy_absolute(ProjectSettings.globalize_path(target), ProjectSettings.globalize_path(target + ".bak"))
-		if backup_error != OK:
-			return backup_error
+	if FileAccess.file_exists(target):
+		var previous: Variant = _parse_file(target)
+		if previous is Dictionary and Simulation.validate_profile(previous)["ok"] and previous.get("slot", slot) == slot:
+			var backup_error := DirAccess.copy_absolute(ProjectSettings.globalize_path(target), ProjectSettings.globalize_path(target + ".bak"))
+			if backup_error != OK:
+				last_warning = "La partida se guardó, pero no se pudo actualizar el respaldo: " + error_string(backup_error)
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(temporary), ProjectSettings.globalize_path(target))
 
 

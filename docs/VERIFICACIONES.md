@@ -1,5 +1,36 @@
 # Registro de verificaciones
 
+## Recuperación de partidas · 3 de diciembre de 2026
+
+En Windows, con Godot 4.7.2 y `APPDATA` aislado en
+`game/.test-artifacts/appdata`, pasaron las 33 suites `test_*.gd`:
+113.604 aserciones, cero fallos y ningún `SCRIPT ERROR`. Los registros de esta
+ejecución quedaron en `game/.test-artifacts/auditoria-guardado/`.
+La base revisada fue `d0d414a`; el cambio todavía no tenía commit al registrar
+esta ejecución.
+
+Las pruebas cubren estados manipulados, recuperación de JSON truncado y de
+expedientes legibles pero inválidos, rechazo sin modificar el perfil recibido,
+respaldo bloqueado, conservación de perfiles globales dañados y avisos de la
+interfaz. El recorrido de las cinco mallas incluye serialización, validación
+y recarga después de cada semestre. El motor registró 1.722 comprobaciones;
+datos dañados, 156; guardado, 27; perfil global, 20; interfaz de recuperación, 13.
+
+Se ejecutó además la prueba gráfica de recuperación, con 14 comprobaciones y
+cero fallos, y se inspeccionó su captura real. Se corrigió el contraste del
+texto de resultado sobre el fondo oscuro y se regeneró la imagen.
+[Alcance, captura y pendientes](AUDITORIA_GUARDADO.md).
+
+El entorno headless informó que no pudo leer el almacén de certificados de
+Windows. El caso de respaldo bloqueado produjo el error de copia esperado;
+la prueba confirmó que la partida principal se guardó igualmente. Ninguno de
+estos mensajes fue un error de script. La captura gráfica usó ANGLE tras el
+aviso del controlador de OpenGL.
+
+No se ejecutaron pruebas en Linux/macOS, cortes físicos de energía ni
+instaladores nuevos. Esta ejecución no verifica datos institucionales ni
+implementa las propuestas de modo adulto o equilibrio del informe.
+
 ## CI en GitHub · 14 de noviembre de 2026
 
 GitHub Actions completó las pruebas de SIS-INF en `main` para el commit
