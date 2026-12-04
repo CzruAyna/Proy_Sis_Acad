@@ -19,6 +19,7 @@ del juego, consultar [Simulación individual](SIMULACION_ESTUDIANTE.md).
 | [Simulación individual](SIMULACION_ESTUDIANTE.md) | Reglas y estados del recorrido individual en Godot. |
 | [Recuperación y protección de partidas](AUDITORIA_GUARDADO.md) | Validación de expedientes, respaldos, perfil global, pruebas y propuestas pendientes de la auditoría. |
 | [Diseño visual](DISENO_VISUAL_CAMPUS.md) | Identidad, grafos, navegación y comportamiento visual acordados. |
+| [Requisitos de mejora del juego](REQUISITOS_DE_MEJORA.md) | Los dos análisis adoptados por el usuario, estado de FIX/ADU/UI/GAME, responsables y comparativas de interfaz. |
 | [Ruptura y emblema geométrico](DISENO_RUPTURA_Y_EMBLEMA.md) | Terminal interior, botones translúcidos, erosión progresiva, emblema animado y verificaciones. |
 | [Tareas de frontend](ALCANCE_FRONTEND.md) | Qué puede asumir interfaz, ejemplos de encargos y coordinación con motor/backend. |
 | [Historia demostrativa](MODULO_HISTORIA_CARRERA.md) | Funcionamiento y límites de la historia simulada de una carrera. |

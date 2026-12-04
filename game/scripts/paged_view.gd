@@ -58,7 +58,7 @@ func configure(ui: Control, keyboard_only: bool = false) -> void:
 		for action in [previous, next]:
 			action.custom_minimum_size = Vector2(128, 36)
 			action.autowrap_mode = TextServer.AUTOWRAP_OFF
-			action.add_theme_font_size_override("font_size", int(14 * float(ui.settings["font_scale"])))
+			action.add_theme_font_size_override("font_size", ui.ui_font_size("detalle"))
 	viewport.resized.connect(request_layout)
 	content.minimum_size_changed.connect(request_layout)
 	content.child_order_changed.connect(request_layout)
@@ -149,7 +149,11 @@ func _collect(control: Control, blocks: Array[Vector2]) -> void:
 
 
 func change_page(direction: int) -> void:
-	page_index = clampi(page_index + direction, 0, page_offsets.size() - 1)
+	go_to_page(page_index + direction)
+
+
+func go_to_page(index: int) -> void:
+	page_index = clampi(index, 0, page_offsets.size() - 1)
 	_apply_page()
 
 

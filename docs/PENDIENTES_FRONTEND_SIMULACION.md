@@ -1,6 +1,13 @@
 # Integración gráfica de SIS-INF
 
-Actualización del 03/12/2026: la primera entrega de la auditoría valida los
+Actualización de interfaz del 03/12/2026: botones con iconos y marco, pestañas
+activas, lectura sin ambiente de texto, barras de necesidades y respuestas de
+examen amplias. Los dos análisis aportados por el usuario quedan adoptados y
+desglosados en [Requisitos de mejora del juego](REQUISITOS_DE_MEJORA.md).
+Ese registro distingue componentes parciales, pruebas y responsables de lo
+pendiente: modo adulto, equilibrio, inventario, tiendas, celebraciones y feria.
+
+Antecedente del 03/12/2026: la primera entrega de la auditoría valida los
 expedientes antes de cargarlos, recupera respaldos válidos y muestra avisos de
 guardado. El modo adulto, el pulido general de interfaz y las propuestas de
 equilibrio continúan pendientes. Alcance, responsables, material institucional

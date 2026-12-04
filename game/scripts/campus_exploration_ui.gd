@@ -10,6 +10,7 @@ const Achievements = preload("res://scripts/achievement_catalog.gd")
 const Geo = preload("res://scripts/campus_cartography.gd")
 const Daily = preload("res://scripts/campus_daily.gd")
 const Classes = preload("res://scripts/campus_classes.gd")
+const Components = preload("res://scripts/ui_components.gd")
 
 var host: WeakRef
 var world_ref: WeakRef
@@ -185,11 +186,21 @@ func show_world() -> void:
 	clock.name = "CampusClock"
 	clock.autowrap_mode = TextServer.AUTOWRAP_OFF
 	clock.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var supplies := _text(hud, world.daily.status(), 18)
+	var supplies := _text(hud, "%d créditos" % world.daily.balance, 16)
 	supplies.name = "CampusSupplies"
+	var needs := HBoxContainer.new()
+	needs.name = "CampusNeeds"
+	needs.add_theme_constant_override("separation", 16)
+	hud.add_child(needs)
+	var hunger := Components.need(_ui(), "Hambre", world.daily.hunger, "food")
+	var thirst := Components.need(_ui(), "Sed", world.daily.thirst, "water")
+	needs.add_child(hunger)
+	needs.add_child(thirst)
 	world.clock_changed.connect(func(value: String) -> void:
 		clock.text = value
-		supplies.text = world.daily.status()
+		supplies.text = "%d créditos" % world.daily.balance
+		Components.update_need(hunger, world.daily.hunger)
+		Components.update_need(thirst, world.daily.thirst)
 	)
 	if _ui().simulation != null and not _ui().current_profile.is_empty():
 		_add_objective(hud)

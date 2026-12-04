@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 const Model = preload("res://scripts/study_model.gd")
+const Design = preload("res://scripts/ui_design.gd")
 var subject_name := ""
 var topic := ""
 var factor := 0.5
@@ -20,7 +21,7 @@ func setup(course: Dictionary, partial: int, font_scale: float = 1.0, visual_the
 	add_theme_constant_override("separation", 10)
 	value_label = Label.new()
 	value_label.name = "ModelParameter"
-	value_label.add_theme_font_size_override("font_size", int(14 * font_scale))
+	value_label.add_theme_font_size_override("font_size", Design.font_size("detalle", font_scale))
 	value_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(value_label)
 	if ui != null and ui._keyboard_page:
@@ -49,7 +50,7 @@ func _parameter_button(parent: Control, caption: String, step: int, scale: float
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(130, 38)
-	button.add_theme_font_size_override("font_size", int(14 * scale))
+	button.add_theme_font_size_override("font_size", Design.font_size("detalle", scale))
 	if not palette.is_empty():
 		var neon = preload("res://scripts/neon_visuals.gd")
 		button.add_theme_stylebox_override("normal", neon.button(palette, false, "normal"))

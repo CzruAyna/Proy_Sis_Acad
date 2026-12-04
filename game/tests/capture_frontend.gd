@@ -92,7 +92,7 @@ func _run() -> void:
 	game._show_global_achievements()
 	await _capture("13-catalogo-logros")
 	var achievements_pages = game.find_child("PageNavigator", true, false)
-	achievements_pages.change_page(achievements_pages.page_offsets.size() - 1)
+	achievements_pages.go_to_page(achievements_pages.page_offsets.size() - 1)
 	await _capture("14-logros-ocultos")
 	game.current_profile = {}
 	game.simulation = null

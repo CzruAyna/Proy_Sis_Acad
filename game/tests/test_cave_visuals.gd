@@ -52,7 +52,7 @@ func _run() -> void:
 	for section in ["resumen", "materias", "malla", "tramites", "historial", "auxiliatura", "graduacion"]:
 		game._show_campus_section(section)
 		await process_frame
-		_check(game._card_style(false).fractured, "Ruptura compartida en " + section)
+		_check(game._card_style(false).fractured == (section == "malla"), "Ruptura en la malla y tarjetas limpias en lectura: " + section)
 		_check(not game._button_style(false, "normal").fractured and not game._input_style(false).fractured, "Los controles conservan límites legibles")
 		_check(game.find_children("FractureEffects", "Node", true, false).size() == 1, "Un único reloj para los efectos")
 		game.settings["animations"] = true

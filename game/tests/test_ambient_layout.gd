@@ -52,6 +52,11 @@ func _run() -> void:
 			game._show_campus_section("resumen")
 			await _settle()
 			var initial := JSON.stringify(game.simulation.snapshot())
+			var reading_ambient = game.find_child("MentionAmbient", true, false)
+			_check(reading_ambient == null or not reading_ambient.visible, "El resumen mantiene un fondo de lectura limpio")
+			_check(game._card_style(false).bg_color.a == 1.0 and not game._card_style(false).fractured, "Las tarjetas de lectura son opacas y sin ruptura interior")
+			game._show_campus_section("malla")
+			await _settle()
 			var ambient = game.find_child("MentionAmbient", true, false)
 			_check(ambient != null and ambient.visible, "Cada mención tiene una capa ambiental")
 			_check(ambient.material is ShaderMaterial and ambient.surface.size == Vector2i(600, 340), "Desenfoque real sobre una superficie de resolución reducida")
@@ -63,11 +68,11 @@ func _run() -> void:
 			motifs[ambient.motif.kind] = true
 			_check(game._card_style(false).bg_color.a == 1.0, "Las tarjetas son opacas")
 			game.settings["animations"] = false
-			game._show_campus_section("resumen")
+			game._show_campus_section("malla")
 			_check(not ambient.running and not ambient.is_processing(), "Reducir movimiento detiene la animación ambiental")
 			game.settings["animations"] = true
 			game.settings["low_performance"] = true
-			game._show_campus_section("resumen")
+			game._show_campus_section("malla")
 			_check(not ambient.running, "Bajo consumo conserva un fondo estático")
 			_check(initial == JSON.stringify(game.simulation.snapshot()), "El ambiente no cambia la partida")
 	_check(motifs.size() == 5, "Las cinco menciones tienen ambientes propios")

@@ -8,7 +8,9 @@ func _pixel_text(screen: String) -> void:
 	for control in game.find_children("*", "Control", true, false):
 		if control is Label or control is Button or control is LineEdit:
 			_check(control.get_theme_font("font") == Preview.FONT, screen + ": tipografía pixel en " + control.name)
-	_check(game._home_panel_style().bg_color == Color.BLACK and game._card_style(false).bg_color == Color.BLACK, "Superficies en negro puro")
+	_check(game._home_panel_style().bg_color == Color.BLACK, "La ruptura exterior conserva negro puro")
+	var card_color: Color = game._card_style(false).bg_color
+	_check(card_color == (game.UIDesign.PANEL if game._reading_page else Color.BLACK), "Tarjetas de lectura opacas y superficies de juego negras")
 
 
 func _run() -> void:

@@ -97,6 +97,8 @@ const ASSISTANT_CASES := [
 var current_profile: Dictionary = {}
 const CampusUI = preload("res://scripts/student_campus.gd")
 const PagedView = preload("res://scripts/paged_view.gd")
+const UIDesign = preload("res://scripts/ui_design.gd")
+const UIIcons = preload("res://scripts/ui_icons.gd")
 const Ambient = preload("res://scripts/mention_ambient.gd")
 var _ambient: TextureRect
 var _effects: Node
@@ -130,6 +132,7 @@ var _keyboard_content: VBoxContainer
 var _keyboard_pager: CampusPagedView
 var _home_art := false
 var _menu_backdrop_active := false
+var _reading_page := false
 var _transitioning := false
 var _transition_revealing := false
 var _transition_overlay: Control
@@ -1072,6 +1075,7 @@ func _show_global_achievements(back: Callable = Callable(), _menu_backdrop: bool
 
 
 func _make_page(title: String, subtitle: String, back: Callable = Callable(), menu_backdrop: bool = false, campus_navigation: bool = true, use_pager: bool = true, keyboard_play: bool = false) -> VBoxContainer:
+	_reading_page = not menu_backdrop and title not in ["Tu malla y sus conexiones", "Explora el plan de estudios", "Grafo de la historia", "Explorar FNI", "Mapa del campus", "Billar", "Ping-pong", "Ajedrez", "Monopolio · Ruta del campus", "Demostración automática"]
 	_keyboard_page = not menu_backdrop and (keyboard_play or (not current_profile.is_empty() and simulation != null and title not in ["Crea tu recorrido", "Menciones y enfoques"]))
 	_page_keys.clear()
 	_keyboard_content = null
@@ -1125,7 +1129,7 @@ func _make_page(title: String, subtitle: String, back: Callable = Callable(), me
 		identity.tooltip_text = str(current_profile.get("player_name", "")) + " · " + str(current_profile.get("mention_name", ""))
 		layout.add_child(identity)
 	if not title.is_empty() and title not in ["Jugar", "Explorar FNI"]:
-		layout.add_child(_label(title, 24, _current_theme.get("text", INK), title in ["Jugar", "Simular", "Opciones del juego"]))
+		layout.add_child(_label(title, 28, _current_theme.get("text", INK), title in ["Jugar", "Simular", "Opciones del juego"]))
 	if not subtitle.is_empty() and not graph_workspace and not game_workspace:
 		layout.add_child(_label(subtitle, 13, _current_theme.get("sub", INK), title in ["Jugar", "Simular", "Opciones del juego"]))
 	if not current_profile.is_empty() and simulation != null and not menu_backdrop and not graph_workspace and campus_navigation:
@@ -1189,12 +1193,32 @@ func _show_campus_section(section: String) -> void:
 
 
 func _add_campus_navigation(parent: Control) -> void:
-	var navigation := HFlowContainer.new()
+	var navigation := HBoxContainer.new()
 	navigation.name = "CampusNavigation"
-	navigation.add_theme_constant_override("h_separation", 14)
+	navigation.add_theme_constant_override("separation", UIDesign.SPACE)
 	parent.add_child(navigation)
-	for caption in ["[F2] Mi campus", "[F3] Materias", "[F4] Malla", "[F5] Recorrido"]:
-		_key_hint(navigation, caption)
+	var sections := ["resumen", "materias", "malla", "exploracion"]
+	var captions := ["F2 · Mi campus", "F3 · Materias", "F4 · Malla", "F5 · Recorrido"]
+	var icons := ["student", "book", "graph", "map"]
+	for index in sections.size():
+		var selected: bool = _campus_section == sections[index]
+		var tab := _add_button(navigation, captions[index], _show_campus_section.bind(sections[index]), selected, 40)
+		tab.name = "CampusTab_" + sections[index]
+		tab.icon = UIIcons.icon(icons[index])
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.custom_minimum_size.x = 0
+		tab.add_theme_font_size_override("font_size", ui_font_size(14))
+		tab.set_meta("selected", selected)
+		if selected:
+			var style := StyleBoxFlat.new()
+			style.bg_color = _current_theme.get("fill", UIDesign.PANEL)
+			style.border_color = _current_theme.get("highlight", Color.WHITE)
+			style.border_width_bottom = 3
+			style.content_margin_left = 12
+			style.content_margin_right = 12
+			style.content_margin_top = 6
+			style.content_margin_bottom = 6
+			tab.add_theme_stylebox_override("normal", style)
 	_bind_page_key(KEY_F2, _show_campus_section.bind("resumen"))
 	_bind_page_key(KEY_F3, _show_campus_section.bind("materias"))
 	_bind_page_key(KEY_F4, _show_campus_section.bind("malla"))
@@ -1231,7 +1255,7 @@ func _label(text: String, font_size: int = 18, color: Color = INK, centered: boo
 	if color == INK:
 		tcolor = _current_theme.get("text", INK)
 	label.add_theme_color_override("font_color", tcolor)
-	label.add_theme_font_size_override("font_size", int(round(font_size * float(settings["font_scale"]))))
+	label.add_theme_font_size_override("font_size", ui_font_size(font_size))
 	label.add_theme_constant_override("line_spacing", 3)
 	if _menu_backdrop_active:
 		label.add_theme_color_override("font_outline_color", Color(_current_theme.get("accent", NEON_THEME["accent"]), 0.38))
@@ -1248,18 +1272,23 @@ func _label(text: String, font_size: int = 18, color: Color = INK, centered: boo
 	return label
 
 
+func ui_font_size(level: Variant = "cuerpo") -> int:
+	return UIDesign.font_size(level, float(settings["font_scale"]))
+
+
 func _add_button(parent: Control, text: String, action: Callable, accent: bool = true, height: int = 56) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	button.add_theme_constant_override("icon_max_width", 24)
-	button.add_theme_constant_override("h_separation", 12)
+	button.add_theme_constant_override("icon_max_width", 16)
+	button.expand_icon = true
+	button.add_theme_constant_override("h_separation", UIDesign.SPACE)
 	button.custom_minimum_size = Vector2(0, height)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.custom_minimum_size.x = clampf(NeonVisuals.PIXEL_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(18 * float(settings["font_scale"]))).x + 36, 112, 300)
+	button.custom_minimum_size.x = clampf(NeonVisuals.PIXEL_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ui_font_size("cuerpo")).x + 60, 112, 420)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", int(round(18 * float(settings["font_scale"]))))
+	button.add_theme_font_size_override("font_size", ui_font_size("cuerpo"))
 	if accent:
 		button.add_theme_color_override("font_color", _current_theme.get("text", Color("#fbf8ee")))
 		button.add_theme_color_override("font_hover_color", Color("#ffffff"))
@@ -1280,11 +1309,17 @@ func _add_button(parent: Control, text: String, action: Callable, accent: bool =
 	button.add_theme_stylebox_override("pressed", _button_style(accent, "pressed"))
 	button.add_theme_stylebox_override("disabled", _button_style(accent, "disabled"))
 	button.add_theme_stylebox_override("focus", _focus_style())
-	if accent:
-		button.icon = null
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.icon = UIIcons.icon(UIIcons.action_icon(text))
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if _keyboard_page:
 		_style_keyboard_choice(button, accent)
+	if text.to_lower().begins_with("cancelar"):
+		button.set_meta("role", "danger")
+		for state in ["normal", "hover", "pressed"]:
+			var danger := _button_style(false, state)
+			danger.border_color = UIDesign.DANGER
+			button.add_theme_stylebox_override(state, danger)
+		button.add_theme_color_override("font_color", Color("#ffb7a9"))
 	if action.is_valid():
 		button.pressed.connect(action)
 	parent.add_child(button)
@@ -1292,23 +1327,14 @@ func _add_button(parent: Control, text: String, action: Callable, accent: bool =
 
 
 func _style_keyboard_choice(choice: Button, emphasis: bool = false) -> void:
-	var accent: Color = _current_theme.get("highlight", _current_theme.get("accent", GREEN))
-	var clean := StyleBoxEmpty.new()
-	clean.content_margin_left = 12
-	clean.content_margin_right = 12
-	var marked := StyleBoxFlat.new()
-	marked.bg_color = Color(accent, 0.13)
-	marked.border_color = accent
-	marked.border_width_left = 3
-	marked.content_margin_left = 12
-	marked.content_margin_right = 12
 	choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	choice.custom_minimum_size.y = minf(choice.custom_minimum_size.y, 34)
-	choice.add_theme_stylebox_override("normal", clean)
-	choice.add_theme_stylebox_override("disabled", clean)
-	for state in ["hover", "pressed", "focus"]:
-		choice.add_theme_stylebox_override(state, marked)
-	choice.add_theme_color_override("font_color", accent if emphasis else _current_theme.get("text", INK))
+	choice.custom_minimum_size.y = clampf(choice.custom_minimum_size.y, 40, 48)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := _button_style(emphasis, state)
+		style.shadow_size = 0
+		choice.add_theme_stylebox_override(state, style)
+	choice.add_theme_stylebox_override("focus", _focus_style())
+	choice.add_theme_color_override("font_color", _current_theme.get("text", INK))
 	choice.add_theme_color_override("font_focus_color", Color.WHITE)
 	choice.add_theme_constant_override("outline_size", 0)
 
@@ -1326,6 +1352,7 @@ func _style_menu_tabs(tabs: TabContainer) -> void:
 
 
 func _style_menu_action(button: Button, primary: bool, width: float, translucent: bool = false) -> void:
+	button.icon = null
 	button.custom_minimum_size.x = width
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1385,7 +1412,12 @@ func _card(parent: Control, tinted: bool = false) -> VBoxContainer:
 
 
 func _card_style(tinted: bool) -> PixelStyle:
-	return NeonVisuals.panel(_current_theme, tinted, bool(settings.get("low_performance", false)))
+	var style := NeonVisuals.panel(_current_theme, tinted, bool(settings.get("low_performance", false)))
+	if _reading_page:
+		style.fractured = false
+		style.bg_color = UIDesign.PANEL.lightened(0.025) if tinted else UIDesign.PANEL
+		style.shadow_size = 0
+	return style
 
 
 func _input_style(focused: bool) -> PixelStyle:
@@ -1591,6 +1623,7 @@ func _show_career_story() -> void:
 
 
 func _activate_menu_backdrop() -> void:
+	_reading_page = false
 	_menu_backdrop_active = true
 	_home_art = true
 	_home_curve_index = random.randi_range(0, HOME_CURVES.size() - 1)
@@ -1878,10 +1911,15 @@ func _show_new_solo(name_error: String = "") -> void:
 	error_label.name = "StudentNameError"
 	error_label.visible = not name_error.is_empty()
 	content.add_child(error_label)
+	var name_hint := _label("Escribe un nombre para continuar.", 14, _current_theme.get("sub", Color.WHITE))
+	name_hint.name = "StudentNameHint"
+	name_hint.visible = draft_player_name.strip_edges().is_empty()
+	content.add_child(name_hint)
 	var career_buttons: Array[Button] = []
 	field.text_changed.connect(func(value: String) -> void:
 		draft_player_name = value
 		var valid := not value.strip_edges().is_empty()
+		name_hint.visible = not valid
 		for button in career_buttons:
 			button.disabled = not valid
 		error_label.visible = not valid and not error_label.text.is_empty())
@@ -2061,32 +2099,35 @@ func _show_exam() -> void:
 	if is_project:
 		_project_review(content, entry, partial_index)
 		return
-	var columns := _adaptive_grid(content, 470.0, 2)
+	var columns := _adaptive_grid(content, 470.0, 1)
 	var exam := VBoxContainer.new()
 	exam.set_meta("page_atomic", true)
 	exam.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(exam)
 	var paper := PanelContainer.new()
 	var sheet := StyleBoxFlat.new()
-	sheet.bg_color = Color("#f3ecd7")
+	sheet.bg_color = UIDesign.PANEL
 	sheet.border_width_left = 5
-	sheet.border_color = Color("#c97970")
+	sheet.border_color = accent
 	sheet.content_margin_left = 16
 	sheet.content_margin_top = 12
 	sheet.content_margin_bottom = 12
 	paper.add_theme_stylebox_override("panel", sheet)
 	exam.add_child(paper)
-	paper.add_child(_label(str(current_question["q"]), 19, Color("#182734")))
+	paper.add_child(_label(str(current_question["q"]), 20, UIDesign.TEXT))
 	for option in range(current_question["options"].size()):
 		var answer := _answer_subject.bind(option)
 		var row := _add_button(exam, str(current_question["options"][option]), answer, false, 38)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.custom_minimum_size.x = 0
+		row.custom_minimum_size.y = 48
 		row.text = "[%d] %s" % [option + 1, row.text]
 		_bind_page_key(KEY_1 + option, answer)
 	var cheat_key := "%d:%s:%d" % [int(simulation.state["term"]), key, partial_index]
-	var cheat := _add_button(exam, "Chanchullo · usar apunte", _try_chanchullo.bind(cheat_key), true, 42)
+	var cheat := _add_button(exam, "[U] Chanchullo · usar apunte", _try_chanchullo.bind(cheat_key), true, 42)
+	cheat.tooltip_text = "Solo un intento por parcial. Puede resolverlo o reducir tu confianza si te descubren."
 	cheat.disabled = current_profile.get("chanchullo_used", []).has(cheat_key)
 	if not cheat.disabled:
-		cheat.text = "[U] " + cheat.text
 		_bind_page_key(KEY_U, _try_chanchullo.bind(cheat_key))
 
 	var lesson := _card(columns, true)
@@ -2107,7 +2148,9 @@ func _project_review(content: Control, entry: Dictionary, phase: int) -> void:
 		card.add_child(_label("Decide cómo resolver esta parte del proyecto: " + str(current_question["q"]), 17))
 		for index in current_question["options"].size():
 			var choose := _project_draft.bind(index)
-			_add_button(card, str(current_question["options"][index]), choose, false, 36)
+			var answer := _add_button(card, "[%d] %s" % [index + 1, current_question["options"][index]], choose, false, 48)
+			answer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			answer.custom_minimum_size.x = 0
 			_bind_page_key(KEY_1 + index, choose)
 	else:
 		var choice := clampi(int(entry["draft_option"]), 0, current_question["options"].size() - 1)
@@ -2116,7 +2159,9 @@ func _project_review(content: Control, entry: Dictionary, phase: int) -> void:
 		for offset in actions.size():
 			var action := (phase + offset + 1) % actions.size()
 			var deliver := _deliver_project.bind(action)
-			_add_button(card, actions[action], deliver, false, 36)
+			var answer := _add_button(card, "[%d] %s" % [offset + 1, actions[action]], deliver, false, 48)
+			answer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			answer.custom_minimum_size.x = 0
 			_bind_page_key(KEY_1 + offset, deliver)
 
 
@@ -2365,7 +2410,9 @@ func _show_simulation_activity(kind: String, id: String) -> void:
 	var content := _make_page("%s · actividad %d/3" % [activity_titles.get(kind, kind.capitalize()), index + 1], id, _show_campus_section.bind("auxiliatura" if kind != "defensa" else "graduacion"))
 	content.add_child(_label(str(question["q"]), 22, _current_theme.get("accent", GREEN), true))
 	for option in range(question["options"].size()):
-		_add_button(content, str(question["options"][option]), _answer_simulation_activity.bind(option), false, 56)
+		var answer := _add_button(content, str(question["options"][option]), _answer_simulation_activity.bind(option), false, 48)
+		answer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		answer.custom_minimum_size.x = 0
 
 
 func _answer_simulation_activity(option: int) -> void:
@@ -2432,7 +2479,7 @@ func _achievement_card(parent: Control, item: Dictionary) -> void:
 func _sync_ambient() -> void:
 	if is_instance_valid(_effects):
 		_effects.configure(bool(settings["animations"]), bool(settings.get("low_performance", false)))
-	var enabled := not _home_art and not _visual_program_id.is_empty()
+	var enabled := not _home_art and not _reading_page and not _visual_program_id.is_empty()
 	if not is_instance_valid(_ambient):
 		if not enabled:
 			return

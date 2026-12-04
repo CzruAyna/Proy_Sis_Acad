@@ -62,7 +62,7 @@ func _actions(parent: Control) -> HFlowContainer:
 func _button(parent: Control, label: String, callback: Callable, enabled: bool = true, primary: bool = false) -> Button:
 	var button: Button = _ui()._add_button(parent, label, callback, primary, 44)
 	button.disabled = not enabled
-	button.add_theme_font_size_override("font_size", int(16 * float(_ui().settings["font_scale"])))
+	button.add_theme_font_size_override("font_size", _ui().ui_font_size("cuerpo"))
 	return button
 
 
@@ -265,9 +265,11 @@ func _subjects(page: VBoxContainer, snapshot: Dictionary) -> void:
 	if int(snapshot["term"]) == 1 and snapshot["phase"] == "INSCRIPCION":
 		message = "Inscripción inicial automática"
 	_text(page, "Carga %d/%d · %s" % [_model().state["enrollments"].size(), int(snapshot["load_limit"]), message], 16)
-	var next := _ui()._card(page, true) as VBoxContainer
-	_text(next, "Dónde estudiar · Ciclo Básico", 19)
-	_text(next, "Busca el aula y el piso en tu horario. Abre una materia de la lista para repasar o rendir su parcial.", 15)
+	var next := HBoxContainer.new()
+	next.add_theme_constant_override("separation", 16)
+	page.add_child(next)
+	var location := _text(next, "Ciclo Básico · Consulta el aula y piso en tu horario.", 14, true)
+	location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(next, "Ver mi horario", _ui()._explorer().show_schedule.bind(_go.bind("materias")), true, true)
 	var toolbar := HBoxContainer.new()
 	toolbar.add_theme_constant_override("separation", 10)
@@ -286,7 +288,7 @@ func _subjects(page: VBoxContainer, snapshot: Dictionary) -> void:
 		picker.add_item(label)
 	picker.select(subject_filter)
 	picker.custom_minimum_size.y = 44
-	picker.add_theme_font_size_override("font_size", int(16 * float(_ui().settings["font_scale"])))
+	picker.add_theme_font_size_override("font_size", _ui().ui_font_size("cuerpo"))
 	_ui()._style_select(picker)
 	picker.custom_minimum_size.x = 194
 	picker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -347,14 +349,26 @@ func _history(page: VBoxContainer, snapshot: Dictionary) -> void:
 		_text(page, "Tu historial aparecerá al cerrar el primer semestre. Las notas actuales siguen siendo provisionales.", 18)
 	var records: Array = snapshot["history"].duplicate()
 	records.reverse()
+	var plans := {}
+	for record in records:
+		var program := Catalog.program_by_id(str(record.get("program_id", "")))
+		var mention := Catalog.mention_by_id(str(record.get("program_id", "")), str(record.get("mention_id", "")))
+		var plan := str(program.get("name", "Plan anterior")) + " · " + str(mention.get("name", ""))
+		if not plans.has(plan):
+			plans[plan] = plans.size() + 1
+	for plan in plans:
+		_text(page, "Plan %d: %s" % [plans[plan], plan], 14, true)
 	for record in records:
 		var subject: Dictionary = _model().course_data(str(record["course_id"]))
 		var card: VBoxContainer = _ui()._card(page)
 		_text(card, "%s · %s" % [subject.get("sigla", record["course_id"]), subject.get("name", "Materia de un plan anterior")], 18)
-		_text(card, "Semestre cursado %d · %s · Nota %s" % [int(record["term"]), "Aprobada" if record["passed"] else "Reprobada", "%.2f" % float(record["score"]) if record["score"] != null else "no conservada en partida antigua"], 15)
+		var result := _text(card, "Semestre cursado %d · %s · Nota %s" % [int(record["term"]), "✓ Aprobada" if record["passed"] else "! Reprobada", str(roundi(float(record["score"]))) if record["score"] != null else "no conservada en partida antigua"], 15)
 		var program := Catalog.program_by_id(str(record.get("program_id", "")))
 		var mention := Catalog.mention_by_id(str(record.get("program_id", "")), str(record.get("mention_id", "")))
-		_text(card, "Plan de origen: %s · %s" % [program.get("name", "Plan anterior"), mention.get("name", "")], 14, true)
+		var plan := str(program.get("name", "Plan anterior")) + " · " + str(mention.get("name", ""))
+		if plans.size() > 1:
+			result.text += " · Plan %d" % plans[plan]
+		result.tooltip_text = "Nota guardada: %s · %s · %s" % [str(record["score"]), str(record.get("course_id", "")), plan]
 
 
 func open_request(id: String) -> void:
@@ -552,7 +566,7 @@ func _picker(parent: Control, label: String, entries: Array, selected: String, c
 	_text(parent, label, 15)
 	var picker := Choice.new()
 	picker.custom_minimum_size.y = 44
-	picker.add_theme_font_size_override("font_size", int(16 * float(_ui().settings["font_scale"])))
+	picker.add_theme_font_size_override("font_size", _ui().ui_font_size("cuerpo"))
 	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picker.clip_text = true
 	for entry in entries:
@@ -616,7 +630,7 @@ func _procedure_form(page: VBoxContainer) -> void:
 		var reason := LineEdit.new()
 		reason.name = "RequestReason"
 		reason.max_length = 350
-		reason.add_theme_font_size_override("font_size", int(16 * float(_ui().settings["font_scale"])))
+		reason.add_theme_font_size_override("font_size", _ui().ui_font_size("cuerpo"))
 		reason.custom_minimum_size.y = 44
 		reason.text = form_reason
 		reason.placeholder_text = "Explica por qué necesitas esta autorización."

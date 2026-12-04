@@ -1,5 +1,35 @@
 # Registro de verificaciones
 
+## Interfaz y requisitos adoptados · 3 de diciembre de 2026
+
+Base `ee3adb5`; cambio de interfaz todavía sin commit al registrar la ejecución.
+En Windows y Godot 4.7.2 se ejecutaron las 34 suites `test_*.gd`, con `APPDATA`
+aislado en `game/.test-artifacts/interfaz-appdata`. Los registros finales de
+`game/.test-artifacts/interfaz-tests/` reúnen 114.270 aserciones, cero fallos y
+ningún `SCRIPT ERROR`. Después de corregir el ancho del HUD y compactar la
+orientación de materias, se repitieron las suites afectadas. La última revisión
+del origen de planes se comprobó con los 479 casos de `test_ui_design.gd`.
+
+Las pruebas de ambiente, ruptura y minijuegos se actualizaron para exigir
+tarjetas de lectura limpias y mantener la ruptura exterior negra y los ambientes
+propios de las cinco menciones en la malla. Se mantienen las comprobaciones de
+tipografía pixel, acceso sin rueda, movimiento reducido y estado académico.
+
+Se importaron los 36 iconos originales y se renderizaron 16 capturas comparativas
+del juego, usando datos ficticios: campus, materias, Decanato, tienda, necesidades,
+examen, Informática y ventana de 900 × 640 al 120 %. Se inspeccionaron las vistas
+de campus, formulario, necesidades, examen y tamaño compacto. La herramienta del
+catálogo pasa ahora a índices absolutos y entra en Decanato antes de mostrar los
+formularios; la cobertura del historial comprueba que ningún intento se pierde.
+[Requisitos, evidencia y pendientes](REQUISITOS_DE_MEJORA.md).
+
+El entorno informó de un problema al consultar certificados de Windows; no fue
+un error de script. ANGLE permitió renderizar las capturas. El error de copia de
+respaldo en la suite de almacenamiento es el fallo inducido que esa prueba
+comprueba. No se ejecutaron instaladores nuevos localmente ni pruebas de
+usabilidad con estudiantes, contraste exhaustivo, feria continua o nuevas reglas
+académicas. Modo adulto y cambios de equilibrio permanecen pendientes.
+
 ## Recuperación de partidas · 3 de diciembre de 2026
 
 En Windows, con Godot 4.7.2 y `APPDATA` aislado en
