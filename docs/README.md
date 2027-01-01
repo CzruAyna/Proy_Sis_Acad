@@ -7,10 +7,18 @@ Este índice reúne guías de uso y documentos de coordinación. Los análisis c
 fecha describen el estado observado durante esa revisión; para reglas vigentes
 del juego, consultar [Simulación individual](SIMULACION_ESTUDIANTE.md).
 
+Para continuar el desarrollo en otro agente, comenzar por la
+[guía de entrada](GUIA_PARA_AGENTES.md), seguir el
+[mapa completo del código](MAPA_DEL_CODIGO.md) y consultar los comandos de
+[ejecución, aislamiento y pruebas](DESARROLLO_LOCAL.md).
+
 ## Uso y componentes
 
 | Documento | Contenido |
 |---|---|
+| [Aulas, laboratorios y servicios](AULAS_Y_SERVICIOS.md) | Guía del campus, usos de la mochila, referencias y capturas comparadas. |
+| [Guía para agentes](GUIA_PARA_AGENTES.md) | Producto, modos, flujo de datos, estado de la revisión del campus, restricciones, pendientes y colaboración. |
+| [Mapa del código](MAPA_DEL_CODIGO.md) | Los 77 scripts de ejecución, contratos, recursos, herramientas y módulos donde intervenir. |
 | [Estado actual](ESTADO_ACTUAL.md) | Funciones, persistencia y límites al corte `2868d19`. |
 | [Arquitectura](ARQUITECTURA.md) | Organización del repositorio, separación de componentes y responsabilidades principales del código. |
 | [Desarrollo local](DESARROLLO_LOCAL.md) | Requisitos, ejecución, exportación y pruebas de Godot. |

@@ -140,6 +140,11 @@ func _overview(page: VBoxContainer, snapshot: Dictionary) -> void:
 	var ui := _ui()
 	var model := _model()
 	var stats: VBoxContainer = ui._card(page, true)
+	ui._bind_page_key(KEY_L, ui._show_titles)
+	ui._bind_page_key(KEY_O, ui._show_options)
+	var access := _actions(page)
+	_button(access, "[L] Logros", ui._show_titles).name = "CampusAchievements"
+	_button(access, "[O] Opciones", ui._show_options).name = "CampusOptions"
 	var phase := {"INSCRIPCION": "Planifica tu semestre", "CURSANDO": "Tu semestre está en marcha", "TITULADO": "¡Tu título está emitido!"}
 	if int(snapshot["term"]) == 1:
 		phase["INSCRIPCION"] = "Prepara tu primer semestre"

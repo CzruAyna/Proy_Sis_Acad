@@ -6,6 +6,7 @@ const PixelStyle = preload("res://scripts/pixel_style_box.gd")
 const BrokenPanel = preload("res://scripts/broken_pixel_panel.gd")
 const CareerLogo = preload("res://scripts/procedural_career_logo.gd")
 const FractureAnimator = preload("res://scripts/fracture_animator.gd")
+const AchievementBoard = preload("res://scripts/achievement_board.gd")
 const Achievements = preload("res://scripts/achievement_catalog.gd")
 const Simulation = preload("res://scripts/student_simulation.gd")
 const SimulationCommands = preload("res://scripts/simulation_commands.gd")
@@ -122,13 +123,17 @@ var selected_faculty := ""
 var draft_player_name := ""
 var current_question: Dictionary = {}
 var _study_return := Callable()
-var settings := {"fullscreen": true, "animations": true, "font_scale": 1.2, "antialiasing": false, "low_performance": false}
+const DEFAULT_SETTINGS := {"fullscreen": true, "animations": true, "font_scale": 1.2, "antialiasing": false, "low_performance": false}
+const FONT_SCALES := [0.8, 1.0, 1.2]
+const SETTINGS_PATH := "user://settings.cfg"
+var settings := DEFAULT_SETTINGS.duplicate()
+var _settings_notice := ""
 var formula_font: Font
 var random := RandomNumberGenerator.new()
 var _active_back := Callable()
 var _keyboard_page := false
 var _page_keys: Dictionary = {}
-var _keyboard_content: VBoxContainer
+var _keyboard_content: Container
 var _keyboard_pager: CampusPagedView
 var _home_art := false
 var _menu_backdrop_active := false
@@ -906,7 +911,7 @@ func _handle_page_key(event: InputEventKey) -> bool:
 				continue
 			choices.append(item)
 	var index := choices.find(focused)
-	if index < 0 and is_instance_valid(_keyboard_pager):
+	if index < 0 and is_instance_valid(_keyboard_pager) and _keyboard_content == _keyboard_pager.content:
 		var visible_choices: Array[Control] = []
 		for choice in choices:
 			if _keyboard_pager.on_page(choice):
@@ -969,19 +974,35 @@ func _apply_image_settings() -> void:
 
 func _load_settings() -> void:
 	var config := ConfigFile.new()
-	if config.load("user://settings.cfg") == OK:
-		settings["fullscreen"] = config.get_value("game", "fullscreen", false)
-		settings["animations"] = config.get_value("game", "animations", true)
-		settings["font_scale"] = config.get_value("game", "font_scale", 1.2)
-		settings["antialiasing"] = config.get_value("game", "antialiasing", false)
-		settings["low_performance"] = config.get_value("game", "low_performance", false)
+	var status := config.load(SETTINGS_PATH)
+	if status == OK:
+		_read_settings(config)
+	elif status != ERR_FILE_NOT_FOUND:
+		_settings_notice = "No se pudieron leer las opciones. Se usan los valores iniciales."
+
+
+func _read_settings(config: ConfigFile) -> void:
+	_settings_notice = ""
+	for key in DEFAULT_SETTINGS:
+		var fallback: Variant = DEFAULT_SETTINGS[key]
+		var value: Variant = config.get_value("game", key, fallback)
+		if key == "font_scale":
+			if (value is int or value is float) and is_finite(float(value)) and FONT_SCALES.has(float(value)):
+				settings[key] = float(value)
+				continue
+		elif value is bool:
+			settings[key] = value
+			continue
+		settings[key] = fallback
+		_settings_notice = "Se restauraron los ajustes que tenían valores inválidos."
 
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
 	for setting in settings:
 		config.set_value("game", setting, settings[setting])
-	config.save("user://settings.cfg")
+	var status := config.save(SETTINGS_PATH)
+	_settings_notice = "" if status == OK else "Fallo al guardar. Los cambios solo durarán durante esta sesión."
 
 
 func _load_global_profile() -> void:
@@ -1051,27 +1072,20 @@ func _show_storage_notice(message: String) -> void:
 	dialog.popup_centered(Vector2i(560, 180))
 
 
-func _show_global_achievements(back: Callable = Callable(), _menu_backdrop: bool = true) -> void:
+func _show_global_achievements(back: Callable = Callable(), group: int = 0) -> void:
 	_refresh_global_achievements()
 	if not back.is_valid():
-		back = Callable(self, "_show_main")
+		back = _show_main
 	_use_neutral_theme()
-	var content := _make_page("Logros globales", "Consulta todos los logros públicos. Los ocultos se revelan cuando los consigues.", back, false)
-	var catalog := Achievements.presentation(global_profile)
-	content.add_child(_label("%d / %d logros públicos desbloqueados" % [int(catalog["public_unlocked"]), catalog["public"].size()], 17, _current_theme.get("accent", GREEN)))
-	content.add_child(_label("Los logros se conservan entre partidas y al borrar un recorrido.", 14, _current_theme.get("sub", INK)))
-	for item in catalog["public"]:
-		_achievement_card(content, item)
-	content.add_child(_label("Logros ocultos · %d / %d descubiertos" % [catalog["secrets"].size(), int(catalog["hidden_total"])], 21, _current_theme.get("accent", GREEN)))
-	if catalog["secrets"].size() < int(catalog["hidden_total"]):
-		content.add_child(_label("Todavía quedan secretos por descubrir durante tus recorridos.", 15, _current_theme.get("sub", INK)))
-	for item in catalog["secrets"]:
-		_achievement_card(content, item)
-	if not catalog["legacy"].is_empty():
-		content.add_child(_label("Logros de recorridos anteriores", 21, _current_theme.get("accent", GREEN)))
-		for title in catalog["legacy"]:
-			var card := _card(content)
-			card.add_child(_label("✦ " + str(title), 16, _current_theme.get("text", INK)))
+	var catalog := Achievements.presentation(global_profile, current_profile)
+	var subtitle := "%d de %d públicos · %d de %d secretos · Se conservan entre partidas" % [
+		catalog["public_unlocked"], catalog["public"].size(), catalog["secrets"].size(), catalog["hidden_total"]]
+	var content := _make_page("Logros globales", subtitle, back, false)
+	# El catálogo general conserva botones de paginación y admite las mismas teclas que la partida.
+	if not _keyboard_page:
+		_keyboard_page = true
+		_keyboard_pager = find_child("PageNavigator", true, false)
+	_keyboard_content = AchievementBoard.render(self, content, catalog, back, group)
 
 
 func _make_page(title: String, subtitle: String, back: Callable = Callable(), menu_backdrop: bool = false, campus_navigation: bool = true, use_pager: bool = true, keyboard_play: bool = false) -> VBoxContainer:
@@ -1163,7 +1177,8 @@ func _make_page(title: String, subtitle: String, back: Callable = Callable(), me
 		else:
 			var action := Callable(self, "_transition_to").bind(back) if menu_backdrop else back
 			var button := _add_button(footer, "← " + back_label if back_label == "Atrás" else back_label, action, false, 42)
-			button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			if back_label == "Atrás":
+				button.icon = null
 		if not _save_feedback.is_empty() and not current_profile.is_empty():
 			footer.add_child(_label(_save_feedback, 13, _current_theme.get("sub", INK)))
 	if bool(settings["animations"]):
@@ -1683,92 +1698,96 @@ func _complete_menu_transition(effect: Control) -> void:
 	queue_redraw()
 
 
-func _show_options() -> void:
-	_use_neutral_theme()
-	var content := _make_page("Opciones del juego", "Los cambios se guardan en este equipo.", Callable(self, "_show_main"), true, false, false)
-	_menu_backdrop_active = false
-	_home_art = false
-	set_process(false)
-	_apply_career_theme("sistemas")
-	# Options stays visually quiet even when motion is enabled elsewhere.
-	if is_instance_valid(_ambient):
-		_ambient.visible = false
-		_ambient.set_process(false)
+func _show_options(focus_name: String = "") -> void:
+	var in_session := not current_profile.is_empty() and simulation != null
+	if not in_session:
+		_apply_career_theme("sistemas")
+	var subtitle := _settings_notice if not _settings_notice.is_empty() else "Los cambios se guardan en este equipo."
+	var content := _make_page("Opciones del juego", subtitle, _show_solo_hub if in_session else _show_main, false, false, false)
+	_keyboard_page = true
+	_keyboard_content = content
 	var tabs := TabContainer.new()
 	tabs.name = "OptionsCategories"
 	_style_menu_tabs(tabs)
 	content.add_child(tabs)
-	var sections := {}
 	for title in ["Pantalla", "Accesibilidad", "Rendimiento"]:
 		var section := VBoxContainer.new()
 		section.name = title
 		section.add_theme_constant_override("separation", 10)
 		tabs.add_child(section)
-		sections[title] = section
+		var index := tabs.get_tab_count() - 1
+		_bind_page_key(KEY_1 + index, tabs.set_current_tab.bind(index))
 		if title == _options_section:
-			tabs.current_tab = tabs.get_tab_count() - 1
-	var choices := [
-		["DisplayOption", "Modo de pantalla", "Cambia entre pantalla completa y ventana.", "Usar ventana" if settings["fullscreen"] else "Usar pantalla completa", _toggle_fullscreen, "Pantalla completa" if settings["fullscreen"] else "En ventana", "Pantalla"],
-		["MotionOption", "Movimiento y efectos", "Controla las animaciones decorativas del juego.", "Reducir movimiento" if settings["animations"] else "Activar animaciones", _toggle_animations, "Animaciones activas" if settings["animations"] else "Movimiento reducido", "Accesibilidad"],
-		["SmoothingOption", "Bordes y líneas", "Suaviza la geometría. El texto y las texturas conservan su estilo pixel art.", "Desactivar suavizado" if settings["antialiasing"] else "Activar suavizado", _toggle_antialiasing, "Suavizado activado" if settings["antialiasing"] else "Suavizado desactivado", "Pantalla"],
-		["PerformanceOption", "Calidad gráfica", "Bajo consumo reduce partículas y halos, deja estático el fondo y limita el juego a 30 FPS.", "Usar calidad normal" if settings["low_performance"] else "Activar bajo consumo", _toggle_low_performance, "Bajo consumo" if settings["low_performance"] else "Calidad normal", "Rendimiento"]
-	]
-	for item in choices:
-		var card := _card(sections[item[6]])
-		card.name = item[0]
-		card.add_child(_label(item[1], 21))
-		card.add_child(_label(item[2], 14, _current_theme["sub"]))
-		card.add_child(_label("Actual: " + item[5], 14, _current_theme.get("neon", _current_theme["accent"])))
-		_add_button(card, item[3], item[4], true, 40)
-	var text_card := _card(sections["Accesibilidad"], true)
+			tabs.current_tab = index
+	tabs.tab_changed.connect(func(index: int) -> void: _options_section = tabs.get_tab_title(index))
+	_option_card(tabs.get_node("Pantalla"), "DisplayOption", "fullscreen", "Modo de pantalla",
+		"La ventana permite ver otras aplicaciones. La pantalla completa ocupa todo el monitor.",
+		"Pantalla completa", "Ventana", "Usar ventana", "Usar pantalla completa")
+	_option_card(tabs.get_node("Pantalla"), "SmoothingOption", "antialiasing", "Bordes y líneas",
+		"Suaviza la geometría. El texto y las texturas conservan el estilo pixel art.",
+		"Suavizado activo", "Sin suavizado", "Desactivar suavizado", "Activar suavizado")
+	_option_card(tabs.get_node("Accesibilidad"), "MotionOption", "animations", "Movimiento y efectos",
+		"Reduce las animaciones decorativas. En bajo consumo los fondos permanecen quietos.",
+		"Animaciones activas", "Movimiento reducido", "Reducir movimiento", "Activar animaciones")
+	_option_card(tabs.get_node("Rendimiento"), "PerformanceOption", "low_performance", "Calidad gráfica",
+		"El bajo consumo reduce partículas y halos, deja el fondo quieto y limita el juego a 30 FPS.",
+		"Bajo consumo · 30 FPS", "Normal · 60 FPS", "Usar calidad normal", "Activar bajo consumo")
+	var text_card := _card(tabs.get_node("Accesibilidad"), true)
 	text_card.name = "TextScaleChoices"
-	text_card.add_child(_label("Tamaño de las letras", 21))
-	var sample := _label("Así leerás los textos · %d%%" % int(float(settings["font_scale"]) * 100), 18)
+	text_card.add_child(_label("Tamaño de las letras", 19))
+	var sample := _label("Así leerás los textos · %d%%" % roundi(float(settings["font_scale"]) * 100), 18)
 	sample.name = "TextScalePreview"
 	text_card.add_child(sample)
-	var sizes := HFlowContainer.new()
-	sizes.add_theme_constant_override("h_separation", 10)
+	var sizes := HBoxContainer.new()
+	sizes.add_theme_constant_override("separation", 10)
 	text_card.add_child(sizes)
-	for value in [0.8, 1.0, 1.2]:
-		var button := _add_button(sizes, "%d%%" % int(value * 100), _set_font_scale.bind(value), is_equal_approx(float(settings["font_scale"]), value), 40)
-		button.name = "TextScale%d" % int(value * 100)
-	tabs.tab_changed.connect(func(index: int) -> void: _options_section = tabs.get_tab_title(index))
+	for value in FONT_SCALES:
+		var selected := is_equal_approx(float(settings["font_scale"]), value)
+		var percent := roundi(value * 100)
+		var button := _add_button(sizes, "%d%%" % percent, _set_font_scale.bind(value), selected, 40)
+		button.icon = UIIcons.icon("success") if selected else null
+		button.accessibility_name = "Texto al %d%%" % percent + (" · seleccionado" if selected else "")
+		button.name = "TextScale%d" % percent
+		button.set_meta("selected", selected)
+	_key_hint(content, "[1–3] Categoría" if in_session else "[1–3] Categoría   [↑/↓] Elegir   [Enter] Aplicar   [Esc] Atrás", true)
+	if not focus_name.is_empty():
+		var target := tabs.find_child(focus_name, true, false)
+		if target:
+			_focus_control.call_deferred(weakref(target))
+
+
+func _option_card(parent: Control, id: String, key: String, title: String, description: String, enabled: String, disabled: String, turn_off: String, turn_on: String) -> void:
+	var card := _card(parent)
+	card.name = id
+	var active: bool = settings[key]
+	var status := enabled if active else disabled
+	card.add_child(_label(title, 19))
+	card.add_child(_label(description, 14, _current_theme["sub"]))
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 12)
+	card.add_child(controls)
+	controls.add_child(_label(status, 16, _current_theme["highlight"]))
+	var button := _add_button(controls, turn_off if active else turn_on, _toggle_option.bind(key, id), true, 40)
+	button.name = id + "Action"
+	button.accessibility_description = title + " · " + status + ". " + description
 
 
 func _set_font_scale(value: float) -> void:
-	settings["font_scale"] = clampf(value, 0.8, 1.2)
+	if not FONT_SCALES.has(value):
+		return
+	settings["font_scale"] = value
 	_save_settings()
-	_show_options()
+	_show_options("TextScale%d" % roundi(value * 100))
 
 
-func _toggle_fullscreen() -> void:
-	settings["fullscreen"] = not bool(settings["fullscreen"])
-	if settings["fullscreen"]:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+func _toggle_option(key: String, id: String) -> void:
+	settings[key] = not settings[key]
+	if key == "fullscreen":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings[key] else DisplayServer.WINDOW_MODE_WINDOWED)
+	elif key in ["antialiasing", "low_performance"]:
+		_apply_image_settings()
 	_save_settings()
-	_show_options()
-
-
-func _toggle_animations() -> void:
-	settings["animations"] = not bool(settings["animations"])
-	_save_settings()
-	_show_options()
-
-
-func _toggle_antialiasing() -> void:
-	settings["antialiasing"] = not bool(settings["antialiasing"])
-	_apply_image_settings()
-	_save_settings()
-	_show_options()
-
-
-func _toggle_low_performance() -> void:
-	settings["low_performance"] = not bool(settings["low_performance"])
-	_apply_image_settings()
-	_save_settings()
-	_show_options()
+	_show_options(id + "Action")
 
 
 func _show_modes() -> void:
@@ -2227,7 +2246,7 @@ func _finish_subject_question(correct: bool, cheated: bool) -> void:
 
 
 func _show_titles() -> void:
-	_show_global_achievements(Callable(self, "_show_solo_hub"), false)
+	_show_global_achievements(_show_solo_hub)
 
 
 func _return_to_menu() -> void:
@@ -2464,16 +2483,6 @@ func _new_available_game() -> void:
 func _refresh_global_achievements() -> void:
 	if Achievements.evaluate(global_profile, current_profile):
 		_save_global_profile()
-
-
-func _achievement_card(parent: Control, item: Dictionary) -> void:
-	var card := _card(parent, bool(item["unlocked"]))
-	card.name = "Achievement_" + str(item["id"])
-	card.set_meta("achievement_id", item["id"])
-	card.set_meta("unlocked", item["unlocked"])
-	card.add_child(_label(("✦ " if item["unlocked"] else "◇ ") + str(item["title"]), 18, _current_theme.get("accent", GREEN) if item["unlocked"] else _current_theme.get("text", INK)))
-	card.add_child(_label(str(item["description"]), 15, _current_theme.get("sub", INK)))
-	card.add_child(_label("Desbloqueado" if item["unlocked"] else "Pendiente", 14, _current_theme.get("sub", INK)))
 
 
 func _sync_ambient() -> void:

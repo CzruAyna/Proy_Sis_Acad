@@ -10,6 +10,9 @@ const Achievements = preload("res://scripts/achievement_catalog.gd")
 const Geo = preload("res://scripts/campus_cartography.gd")
 const Daily = preload("res://scripts/campus_daily.gd")
 const Classes = preload("res://scripts/campus_classes.gd")
+const Labs = preload("res://scripts/campus_labs.gd")
+const Services = preload("res://scripts/campus_services_ui.gd")
+const Icons = preload("res://scripts/ui_icons.gd")
 const Components = preload("res://scripts/ui_components.gd")
 
 var host: WeakRef
@@ -160,6 +163,7 @@ func show_world() -> void:
 	hud_panel.add_theme_stylebox_override("panel", hud_style)
 	hud_margin.add_child(hud_panel)
 	var hud := VBoxContainer.new()
+	hud.add_theme_constant_override("separation", 2)
 	hud_panel.add_child(hud)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
@@ -186,7 +190,9 @@ func show_world() -> void:
 	clock.name = "CampusClock"
 	clock.autowrap_mode = TextServer.AUTOWRAP_OFF
 	clock.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var supplies := _text(hud, "%d créditos" % world.daily.balance, 16)
+	var supplies := _text(header, "%d cr." % world.daily.balance, 15)
+	supplies.autowrap_mode = TextServer.AUTOWRAP_OFF
+	supplies.size_flags_horizontal = Control.SIZE_SHRINK_END
 	supplies.name = "CampusSupplies"
 	var needs := HBoxContainer.new()
 	needs.name = "CampusNeeds"
@@ -198,7 +204,7 @@ func show_world() -> void:
 	needs.add_child(thirst)
 	world.clock_changed.connect(func(value: String) -> void:
 		clock.text = value
-		supplies.text = "%d créditos" % world.daily.balance
+		supplies.text = "%d cr." % world.daily.balance
 		Components.update_need(hunger, world.daily.hunger)
 		Components.update_need(thirst, world.daily.thirst)
 	)
@@ -207,6 +213,10 @@ func show_world() -> void:
 	_ui().add_child(world)
 	_ui().move_child(world, _ui().get_node("PageMargin").get_index())
 	world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var fit_world := func() -> void:
+		world.hud_bottom = hud_panel.get_global_rect().end.y + 6
+		world.queue_redraw()
+	hud_panel.item_rect_changed.connect(fit_world)
 	var space := Control.new()
 	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -215,13 +225,24 @@ func show_world() -> void:
 	hint.name = "ExplorationContext"
 	var controls: Label = _ui()._key_hint(workspace, "[WASD] Mover   [Tab] Mochila   [M] Mapa   [G] Guía   [H] Horario   [C] Celular")
 	controls.name = "ExplorationKeys"
+	var identity := _ui().find_child("PlayerIdentity", true, false) as Label
+	if identity != null:
+		identity.add_theme_stylebox_override("normal", hud_style)
 	for caption in [controls, hint]:
 		caption.add_theme_stylebox_override("normal", hud_style)
 		caption.add_theme_color_override("font_color", Color.WHITE)
 	var update_location := func(value: String) -> void:
 		hint.text = value
-		var place := world.room_name if not world.room_name.is_empty() else str(Map.building(world.room_id).get("name", "")) + " · pasillo"
-		location.text = prefix + (place if not world.room_id.is_empty() else "Ciudad universitaria FNI")
+		var place := "Campus FNI"
+		if not world.room_id.is_empty():
+			place = world.room_name if not world.room_name.is_empty() else str(Map.building(world.room_id)["name"])
+			place += " · " + Map.floor_label(world.floor_level)
+			if world.room_name.is_empty():
+				place += " · " + Map.levels_label(world.room_id)
+		location.text = prefix + place
+		var detail := hud.find_child("MissionDetail", true, false)
+		if detail != null:
+			detail.visible = world.room_id.is_empty() and not value.begins_with("E ·") and not _destination.is_finite()
 	for label in _ui().get_node("PageMargin").find_children("*", "Label", true, false):
 		label.add_theme_constant_override("outline_size", 5)
 		label.add_theme_color_override("font_outline_color", Color("#141922"))
@@ -237,6 +258,7 @@ func show_world() -> void:
 	world.actor_requested.connect(show_actor, CONNECT_DEFERRED)
 	world.stairs_requested.connect(show_floors, CONNECT_DEFERRED)
 	world.vendor_requested.connect(show_vendor, CONNECT_DEFERRED)
+	world.copies_requested.connect(show_copies, CONNECT_DEFERRED)
 	world.bottle_found.connect(func(message: String) -> void: show_backpack(message, show_world), CONNECT_DEFERRED)
 	world.backpack_requested.connect(show_backpack.bind("", show_world), CONNECT_DEFERRED)
 
@@ -263,8 +285,8 @@ func _add_objective(parent: Control) -> void:
 	style.border_width_left = 4
 	style.content_margin_left = 12
 	style.content_margin_right = 12
-	style.content_margin_top = 5
-	style.content_margin_bottom = 6
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
 	panel.add_theme_stylebox_override("panel", style)
 	parent.add_child(panel)
 	var row := HBoxContainer.new()
@@ -275,7 +297,7 @@ func _add_objective(parent: Control) -> void:
 	copy.add_theme_constant_override("separation", 1)
 	row.add_child(copy)
 	copy.add_child(_ui()._label("MISIÓN · " + str(objective["title"]), 16, accent))
-	_text(copy, str(objective["hint"]), 13)
+	_text(copy, str(objective["hint"]), 13).name = "MissionDetail"
 	if objective.has("building"):
 		_ui()._key_hint(row, "[J] Marcar en mapa")
 		_ui()._bind_page_key(KEY_J, mark_building.bind(str(objective["building"])))
@@ -359,33 +381,54 @@ func _clear_marker() -> void:
 	show_directions()
 
 
-func show_directions() -> void:
+func show_directions(section: int = 0) -> void:
 	_save()
 	_theme()
-	var page: VBoxContainer = _play_page("Adónde ir", "Elige un destino para marcarlo en el mapa.", show_progress, false, false)
-	var routes := [
-		[World.DEAN_OFFICE, "Decanato", "Matrícula, cartas, cambios de carrera o mención y titulación."],
-		[World.ASSISTANT_OFFICE, "Dirección de Carrera", "Postula a Auxiliaturas y lleva el plan firmado o el permiso de aula."],
-		[Classes.BUILDING, "Ciclo Básico", "Consulta el día, la hora y el piso. Entra al aula y acércate a la pizarra."]
-	]
-	for route in routes:
-		var card: VBoxContainer = _ui()._card(page, true)
-		_text(card, route[1], 20)
-		_text(card, route[2], 15)
-		_ui()._add_button(card, "Marcar " + str(route[1]), mark_building.bind(str(route[0])), false, 38)
-	_ui()._add_button(page, "Ver horario de Ciclo Básico", show_schedule.bind(show_directions), true, 42)
-	_ui()._add_button(page, "Dónde comer o beber", show_food_map, false, 40)
+	var page := _play_page("Guía del campus", "Los niveles y servicios corresponden al juego. Elige una marca y pulsa M para volver al recorrido.", show_progress)
+	var tabs := _actions(page)
+	var categories := ["Edificios", "Tiendas y comida", "Fotocopias"]
+	for index in categories.size():
+		var action := show_directions.bind(index)
+		var button: Button = _ui()._add_button(tabs, "[%d] %s" % [index + 1, categories[index]], action, section == index, 36)
+		button.icon = Icons.icon(["building", "food", "note"][index])
+		_ui()._bind_page_key(KEY_1 + index, action)
 	if _destination.is_finite():
-		_ui()._add_button(page, "Quitar marca del mapa", _clear_marker, false, 36)
+		_ui()._add_button(page, "Quitar marca · " + _destination_name, _clear_marker, false, 36)
+	match section:
+		0:
+			for route in [
+				[World.DEAN_OFFICE, "Decanato", "Matrícula, cambios de carrera y titulación."],
+				[Classes.BUILDING, "Ciclo Básico", "Clases, exámenes y talleres · PB y pisos 1 a 4."],
+				[Map.DATA_BUILDING, "Centro de datos", "Sistemas A · PB · Práctica de reparto de carga entre servidores."],
+				["fis_mat", "Bloque 100", "Física virtual en PB y talleres en ambos niveles."],
+				[World.ASSISTANT_OFFICE, "Dirección de Carrera", "Administración de Sistemas · Auxiliaturas y permisos."],
+				["sis_b", "Sistemas B", "Laboratorios de programación, datos y redes."],
+				["sis_e", "Sala de juegos", "Sistemas E · Billar, ping-pong, ajedrez y Ruta del campus."],
+				["fisica", "Física", "Laboratorios de experimentación."],
+				["quimica_lab", "Química", "Laboratorios de química."]
+			]:
+				_route_row(page, route[1], Map.levels_label(route[0]) + " · " + route[2], Map.building(route[0])["door"])
+			_ui()._add_button(page, "Ver horario de Ciclo Básico", show_schedule.bind(show_directions), true, 40)
+		1:
+			var routine := _daily()
+			for id in Daily.VENDORS:
+				var shop: Array = Daily.VENDORS[id]
+				var detail := str(shop[1]) + (" · Visitado" if routine.shops.get(id) == true else "")
+				_route_row(page, shop[0], detail, World.vendor_positions()[id])
+		2:
+			_text(page, "Lleva un apunte de clase. Una copia cuesta %d crédito y permite repasar sin ver la respuesta." % Daily.COPY_COST, 16)
+			for id in Daily.COPY_SHOPS:
+				_route_row(page, Daily.COPY_SHOPS[id], "Junto al acceso exterior del edificio.", World.service_positions()[id])
 
 
-func show_food_map() -> void:
-	var page: VBoxContainer = _play_page("Puestos y comedor", "", show_directions, false, false)
-	var positions := World.vendor_positions()
-	for id in Daily.VENDORS:
-		var card: VBoxContainer = _ui()._card(page)
-		_text(card, Daily.VENDORS[id][1], 14)
-		_ui()._add_button(card, "Marcar " + str(Daily.VENDORS[id][0]), _mark.bind(positions[id], Daily.VENDORS[id][0]), false, 40)
+func _route_row(page: Control, title: String, detail: String, point: Vector2) -> void:
+	var card: VBoxContainer = _ui()._card(page)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	card.add_child(row)
+	var marker: Button = _ui()._add_button(row, "Marcar " + title, _mark.bind(point, title), false, 40)
+	marker.custom_minimum_size.x = 310
+	_text(row, detail, 15).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func show_map() -> void:
@@ -397,6 +440,7 @@ func show_map() -> void:
 	map.set_meta("gameplay_surface", true)
 	_ui()._bind_page_key(KEY_TAB, show_backpack.bind("", show_map))
 	map.state = saved.duplicate(true)
+	map.destination_name = _destination_name
 	map.destination = _destination
 	if not map.destination.is_finite() and _ui().simulation != null:
 		var mission: Dictionary = _ui()._campus().exploration_objective(show_world)
@@ -413,7 +457,7 @@ func show_map() -> void:
 	map.closed.connect(show_world, CONNECT_DEFERRED)
 	var controls := HBoxContainer.new()
 	page.add_child(controls)
-	var hint := _text(controls, "[M] Cerrar · [+ / −] Zoom · Flechas para mover · Inicio para encuadrar", 13)
+	var hint := _text(controls, "[M] Cerrar · [G] Guía · [+ / −] Zoom · Flechas para mover · Inicio para encuadrar", 13)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var credit := LinkButton.new()
 	credit.text = "© OpenStreetMap contributors"
@@ -423,6 +467,7 @@ func show_map() -> void:
 	if _destination.is_finite():
 		_text(page, "Destino marcado · " + _destination_name, 15)
 	_ui()._bind_page_key(KEY_M, show_world)
+	_ui()._bind_page_key(KEY_G, show_directions)
 	_ui()._focus_control.call_deferred(weakref(map))
 
 
@@ -483,7 +528,7 @@ func show_floors(id: String) -> void:
 		return
 	var pages := Inspection.floor_pages(id)
 	var page: Dictionary = pages[clampi(world.floor_level, 0, pages.size() - 1)]
-	page["text"] = "Estás en %s. Usa la escalera para cambiar de nivel. La distribución es una recreación provisional." % ("PB" if world.floor_level == 0 else "el piso %d" % world.floor_level)
+	page["text"] = "%s · %s en el juego. La distribución es recreada." % [Map.floor_label(world.floor_level), Map.levels_label(id)]
 	page["actions"] = [{"type": "floor", "level": world.floor_level + 1, "label": "Subir un piso", "enabled": world.floor_level + 1 < Map.floor_count(id)}, {"type": "floor", "level": world.floor_level - 1, "label": "Bajar un piso", "enabled": world.floor_level > 0}]
 	_inspect([page])
 
@@ -517,6 +562,9 @@ func _record_life(world: Control) -> void:
 func show_room(building: Dictionary, room: String) -> void:
 	_save()
 	_theme()
+	if room == Map.DATA_ROOM and building["id"] == Map.DATA_BUILDING:
+		Services.lab(self)
+		return
 	if building["kind"] == "games_room":
 		show_games()
 		return
@@ -527,6 +575,9 @@ func show_room(building: Dictionary, room: String) -> void:
 		return
 	if id in [Classes.BUILDING, "fis_mat"] and Map.room_kind(id, room) in ["classroom", "physics_virtual"]:
 		show_classroom(room)
+		return
+	if Labs.LESSONS.has(room):
+		Services.experiment(self, room)
 		return
 	var page: VBoxContainer = _play_page(room, "Interior recreado · " + str(building["name"]), show_world, false, false, false)
 	_text(page, "Estás en " + room + ". Este ambiente es una recreación didáctica.", 17)
@@ -620,7 +671,7 @@ func show_phone() -> void:
 		var minute := int(session["start"])
 		var weekdays := ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 		_text(card, "Prof. %s · %s" % [row["teacher"], row["name"]], 18)
-		_text(card, "%s %02d:%02d · %s · piso %d" % [weekdays[(minute / Daily.DAY) % 7], (minute / 60) % 24, minute % 60, row["room"], row["floor"]], 15)
+		_text(card, "%s %02d:%02d · %s · %s" % [weekdays[(minute / Daily.DAY) % 7], (minute / 60) % 24, minute % 60, row["room"], Map.floor_label(row["floor"])], 15)
 		_text(card, str(session["message"]), 16)
 
 
@@ -652,7 +703,7 @@ func show_journal() -> void:
 func show_classroom(room: String) -> void:
 	var routine := _daily()
 	var building := "fis_mat" if room.begins_with("CU-10") else Classes.BUILDING
-	var page: VBoxContainer = _play_page(room, "%s · Piso %d" % [Map.building(building)["name"], Map.room_floor(building, room)], show_world, false, false)
+	var page: VBoxContainer = _play_page(room, "%s · %s" % [Map.building(building)["name"], Map.floor_label(Map.room_floor(building, room))], show_world, false, false)
 	var classes := _schedule()
 	classes.append_array(Classes.workshops())
 	var active := Classes.active(classes, room, routine.minutes)
@@ -681,16 +732,39 @@ func _wait_for_class(row: Dictionary) -> void:
 	show_classroom(str(row["room"]))
 
 
-func _live_class(page: VBoxContainer, row: Dictionary, routine: RefCounted) -> void:
-	if routine.needs_glasses():
-		_text(page, "Necesitas lentes para leer la pizarra. Puedes usar los tuyos o pedir un par prestado en esta aula.", 19)
-		_ui()._add_button(page, "Ponerme los lentes" if routine.backpack.has("lentes") else "Pedir lentes prestados y ponérmelos", func() -> void:
-			if routine.backpack.has("lentes"):
-				routine.consume("lentes")
-			else:
-				routine.equipment["lentes"] = true
+func _needs_lenses(page: VBoxContainer, routine: RefCounted, resume: Callable) -> bool:
+	if not routine.needs_glasses():
+		return false
+	_text(page, "Necesitas lentes para leer la pizarra. Puedes usar los tuyos o pedir un par prestado en esta aula.", 19)
+	_ui()._add_button(page, "Ponerme los lentes" if routine.backpack.has("lentes") else "Pedir lentes prestados y ponérmelos", func() -> void:
+		if routine.backpack.has("lentes"):
+			routine.consume("lentes")
+		else:
+			routine.equipment["lentes"] = true
+		_save_daily(routine)
+		resume.call(), true, 40)
+	return true
+
+
+func _write_note(board: VBoxContainer, feedback: Label, routine: RefCounted, key: String, note: Dictionary) -> bool:
+	if routine.notes.get(key) == note:
+		feedback.text = "Ya tienes este apunte en la mochila."
+		return true
+	if routine.student_trait == "Cabeza de pollo" and not routine.equipment.has("agenda"):
+		feedback.text = "Copia el apunte a mano o equipa una agenda para guardarlo automáticamente."
+		_ui()._add_button(board, "Copiar apunte", func() -> void:
+			routine.notes[key] = note
 			_save_daily(routine)
-			show_classroom(row["room"]), true, 40)
+			show_backpack("", show_world, 2), true, 36)
+		return false
+	routine.notes[key] = note
+	feedback.text = "Apunte guardado en tu mochila."
+	_save_daily(routine)
+	return true
+
+
+func _live_class(page: VBoxContainer, row: Dictionary, routine: RefCounted) -> void:
+	if _needs_lenses(page, routine, show_classroom.bind(row["room"])):
 		return
 	var board: VBoxContainer = _ui()._card(page, true)
 	board.name = "LiveClassBoard"
@@ -707,16 +781,7 @@ func _live_class(page: VBoxContainer, row: Dictionary, routine: RefCounted) -> v
 		ink.text = "\n".join(row["lines"].slice(0, count))
 		if count == row["lines"].size():
 			timer.stop()
-			if routine.student_trait == "Cabeza de pollo" and not routine.equipment.has("agenda"):
-				feedback.text = "Copia el apunte a mano o equipa una agenda para guardarlo automáticamente."
-				_ui()._add_button(board, "Copiar apunte", func() -> void:
-					routine.notes[row["key"]] = {"title": row["name"], "lines": row["lines"]}
-					_save_daily(routine)
-					show_backpack("", show_world, 2), true, 36)
-				return
-			routine.notes[row["key"]] = {"title": row["name"], "lines": row["lines"]}
-			feedback.text = "Apunte guardado en tu mochila."
-			_save_daily(routine)
+			_write_note(board, feedback, routine, row["key"], {"title": row["name"], "lines": row["lines"]})
 		else:
 			feedback.text = "El docente está escribiendo en la pizarra…"
 	timer.timeout.connect(func() -> void:
@@ -807,30 +872,18 @@ func _wait_for_exam(row: Dictionary, start: int) -> void:
 	show_classroom(str(row["room"]))
 
 
+func show_copies(id: String, message: String = "") -> void:
+	if message.is_empty():
+		_save()
+	_theme()
+	Services.copies(self, id, message)
+
+
 func show_vendor(id: String, message: String = "") -> void:
 	if message.is_empty():
 		_save()
 	_theme()
-	var vendor: Array = Daily.VENDORS[id]
-	var routine := _daily()
-	var page: VBoxContainer = _play_page(vendor[0], vendor[1], show_world, false, false)
-	_text(page, routine.status(), 16)
-	if not message.is_empty():
-		_text(page, message, 15)
-	for item in vendor[2]:
-		var goods: Array = Daily.ITEMS[item]
-		var card: VBoxContainer = _ui()._card(page)
-		_text(card, "%s · %d créditos" % [goods[0], goods[1]], 18)
-		if Daily.GEAR.has(item):
-			_text(card, Daily.GEAR[item], 14)
-		elif item == "leche" and routine.student_trait == "Intolerancia a la lactosa":
-			_text(card, "Contiene lactosa. Tu personaje tolera la opción sin lactosa.", 14)
-		else:
-			_text(card, "Al consumir · reduce hambre %d y sed %d" % [goods[2], goods[3]], 14)
-		var button: Button = _ui()._add_button(card, "Tomar agua" if int(goods[1]) == 0 else "Comprar " + str(goods[0]), _buy.bind(id, item), false, 40)
-		button.disabled = routine.balance < int(goods[1]) or routine.load_count() >= Daily.CAPACITY
-	_ui()._key_hint(page, "[Tab] Mochila")
-	_ui()._bind_page_key(KEY_TAB, show_backpack.bind("", show_vendor.bind(id)))
+	Services.shop(self, id, message)
 
 
 func _buy(vendor: String, item: String) -> void:
@@ -888,10 +941,16 @@ func show_backpack(message: String, back: Callable, section: int = 0) -> void:
 			_text(notes, "Apuntes de clase", 21)
 			if routine.notes.is_empty():
 				_text(notes, "Asiste a una clase en Ciclo Básico para guardar el apunte.", 15)
-			for note in routine.notes.values():
-				if note is Dictionary and note.get("lines") is Array:
-					_text(notes, str(note.get("title", "")), 17)
-					_text(notes, "\n".join(note["lines"]), 15)
+			else:
+				_ui()._add_button(notes, "Buscar fotocopiadora", show_directions.bind(2), false, 36)
+			for key in routine.notes:
+				var note: Dictionary = routine.notes[key]
+				var entry: VBoxContainer = _ui()._card(page)
+				_text(entry, note["title"], 17)
+				if routine.copies.has(key):
+					_ui()._add_button(entry, "Repasar copia", Services.review.bind(self, key, show_backpack.bind("", back, 2)), true, 36)
+				else:
+					_text(entry, "\n".join(note["lines"]), 15)
 
 
 func _consume(item: String, back: Callable) -> void:

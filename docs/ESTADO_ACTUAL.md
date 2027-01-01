@@ -1,6 +1,14 @@
 # Estado actual de SIS-INF
 
+Para la revisión del 1 de enero de 2027, consulta [Aulas y servicios](AULAS_Y_SERVICIOS.md) y [Verificaciones](VERIFICACIONES.md).
+
 Revisión del 14 de noviembre de 2026. Código de referencia `2868d19`.
+
+Este corte se conserva como antecedente. Para incorporar los cambios posteriores
+de guardado e interfaz, consultar la [guía para agentes](GUIA_PARA_AGENTES.md)
+del corte `e57f181`, el [registro de requisitos](REQUISITOS_DE_MEJORA.md) y las
+[verificaciones por entrega](VERIFICACIONES.md). Los pendientes y resultados
+descritos más abajo corresponden a la revisión original, no a una ejecución nueva.
 
 La [bitácora](BITACORA_DESARROLLO.md) conserva la evolución por jornada. El
 [historial de pushes](HISTORIAL_PUSHES.md) indica qué cambió en cada envío.

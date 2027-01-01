@@ -12,11 +12,13 @@ const PREVIOUS_SIZE := Vector2(12288, 8704)
 const PREVIOUS_SPAWN := Vector2(6784, 8144)
 const SIZE := Landscape.SIZE
 const SPAWN := Vector2(3696, 3616)
-const ROOM_SIZE := Vector2(480, 320)
 const HALL_SIZE := Vector2(720, 480)
 const COMPUTING_SOURCE := "https://www.sisinf.fni.uto.edu.bo/computacion/"
 # Published room names; positions below are deliberately a playable recreation.
 const SYSTEMS_ROOMS := {"sis_a": ["LSIA-1", "LSIA-4"], "sis_b": ["LSIB-1", "LSIB-2", "LSIB-4"]}
+const DATA_ROOM := "Centro de datos"
+const DATA_BUILDING := "sis_a"
+const LEVELS := {"fis_mat": 2, "basicas": 5}
 const LEGACY_ROOMS := {"sis_a": "SIS A", "sis_b": "SIS B"}
 # Silhouettes adapted from the supplied plan, not surveyed footprints.
 const FOOTPRINTS := {
@@ -47,7 +49,7 @@ const ROWS := [
 	["sis_b", "SISTEMAS B", 68, 41, 4, 5, "classroom", ["SIS B"]],
 	["sis_a", "SISTEMAS A", 63, 39, 3, 5, "classroom", ["SIS A"]],
 	["admin_sis", "ADM. SISTEMAS", 58, 45, 3, 6, "office", ["Administración Sistemas"]],
-	["decanato", "DECANATURA FNI", 42, 47, 7, 5, "office", ["Decanatura"]],
+	["decanato", "DECANATO FNI", 42, 47, 7, 5, "office", ["Decanatura"]],
 	["electrica_aulas", "AULAS ELÉCTRICA", 69, 50, 8, 4, "classroom", ["Aulas Eléctrica"]],
 	["electrica", "EDIF. ELÉCTRICA", 72, 56, 4, 3, "lab", ["Edificio Eléctrica"]],
 	["asfaltos", "LAB. ASFALTOS", 5, 59, 4, 4, "lab", ["Laboratorio de Asfaltos"]],
@@ -149,20 +151,6 @@ static func migrate_outside(point: Vector2, from_map: String) -> Vector2:
 	return (previous * factor).round()
 
 
-static func room_obstacles(kind: String) -> Array[Rect2]:
-	var result: Array[Rect2] = []
-	if kind == "games_room":
-		for station in game_stations():
-			result.append(station["rect"])
-	elif kind in ["classroom", "lab", "physics_lab", "chemistry_lab", "physics_virtual"]:
-		for y in [112, 168, 224]:
-			for x in [72, 168, 288, 384]:
-				result.append(Rect2(x, y, 40, 20))
-	else:
-		result.append(Rect2(120, 116, 240, 32))
-	return result
-
-
 static func game_stations() -> Array[Dictionary]:
 	return [
 		{"id": "billar", "title": "Billar", "rect": Rect2(64, 88, 136, 56), "approach": Vector2(132, 164)},
@@ -173,6 +161,8 @@ static func game_stations() -> Array[Dictionary]:
 
 
 static func room_kind(id: String, room: String) -> String:
+	if id == DATA_BUILDING and room == DATA_ROOM:
+		return "data_center"
 	if id == "basicas" and room.contains("Baño"):
 		return "restroom"
 	if id == "fisica":
@@ -183,11 +173,22 @@ static func room_kind(id: String, room: String) -> String:
 		return "physics_virtual"
 	if SYSTEMS_ROOMS.has(id) and SYSTEMS_ROOMS[id].has(room):
 		return "computer_lab"
-	return str(building(id).get("kind", "classroom"))
+	if _building_index.is_empty():
+		buildings()
+	return str(_building_index.get(id, {}).get("kind", "classroom"))
 
 
 static func floor_count(id: String) -> int:
-	return 2 if id == "fis_mat" else (5 if id == "basicas" else 1)
+	return LEVELS.get(id, 1)
+
+
+static func levels_label(id: String) -> String:
+	var count := floor_count(id)
+	return "1 nivel" if count == 1 else "%d niveles" % count
+
+
+static func floor_label(level: int) -> String:
+	return "PB" if level == 0 else "Piso %d" % level
 
 
 static func floor_rooms(id: String, level: int) -> Array[Dictionary]:
@@ -212,15 +213,28 @@ static func floor_rooms(id: String, level: int) -> Array[Dictionary]:
 	else:
 		for room in building(id).get("rooms", []):
 			result.append({"id": room, "label": room, "kind": room_kind(id, room), "provisional": true})
+		# Keep this playable addition separate from the published laboratory list.
+		if id == DATA_BUILDING:
+			result.append({"id": DATA_ROOM, "label": DATA_ROOM, "kind": "data_center", "provisional": true})
 	return result
 
 
+static var _room_index: Dictionary = {}
+static var _hall_sizes: Dictionary = {}
+
+
 static func room_floor(id: String, room: String) -> int:
-	for level in range(floor_count(id)):
-		for item in floor_rooms(id, level):
-			if item["id"] == room:
-				return level
-	return -1
+	if _building_index.is_empty():
+		buildings()
+	if room.is_empty() or not _building_index.has(id):
+		return -1
+	if not _room_index.has(id):
+		var floors := {}
+		for level in floor_count(id):
+			for item in floor_rooms(id, level):
+				floors[item["id"]] = level
+		_room_index[id] = floors
+	return _room_index[id].get(room, -1)
 
 
 static func hall_rooms(id: String, level: int = 0) -> Array[Dictionary]:
@@ -237,8 +251,12 @@ static func hall_rooms(id: String, level: int = 0) -> Array[Dictionary]:
 
 
 static func hall_size(id: String) -> Vector2:
-	var rows := ceili(float(building(id).get("rooms", []).size()) / 2)
-	return Vector2(HALL_SIZE.x, snappedf(clampf(144 + rows * 84, 240, HALL_SIZE.y), 16))
+	if not _hall_sizes.has(id):
+		# Preserve stair and exit positions for existing multi-storey halls.
+		var count := maxi(building(id).get("rooms", []).size(), floor_rooms(id, 0).size())
+		var rows := ceili(float(count) / 2)
+		_hall_sizes[id] = Vector2(HALL_SIZE.x, snappedf(clampf(144 + rows * 84, 240, HALL_SIZE.y), 16))
+	return _hall_sizes[id]
 
 
 static func hall_spawn(id: String) -> Vector2:
@@ -256,7 +274,10 @@ static func interior_obstacles(id: String, room: String, level: int = 0) -> Arra
 			walls.append(space["rect"])
 		return walls
 	if room_kind(id, room) == "games_room":
-		return room_obstacles("games_room")
+		var tables: Array[Rect2] = []
+		for station in game_stations():
+			tables.append(station["rect"])
+		return tables
 	return room_layout(id, room)["obstacles"]
 
 

@@ -117,7 +117,7 @@ func _test_achievement_catalog() -> void:
 	var profile := {}
 	_check(Achievements.evaluate(profile), "Se inicializa catálogo global")
 	var empty := Achievements.presentation(profile)
-	_check(empty["public"].size() == 14 and empty["public_unlocked"] == 0, "Todos los logros públicos existen antes de ganar el primero")
+	_check(empty["public"].size() == 16 and empty["public_unlocked"] == 0, "Todos los logros públicos existen antes de ganar el primero")
 	_check(empty["secrets"].is_empty() and empty["hidden_total"] == 5, "Los secretos pendientes solo muestran su cantidad")
 	_check(not Achievements.evaluate(profile), "Evaluar sin cambios no duplica logros ni provoca guardados")
 	var run := {"program_id": "sistemas", "mention_id": "gestion_sistemas", "simulation": {"history": [

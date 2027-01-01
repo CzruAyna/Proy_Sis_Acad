@@ -5,6 +5,8 @@ const WEEK := 7 * DAY
 const START := 540.0
 const ALLOWANCE := 100
 const CAPACITY := 12
+const COPY_COST := 1
+const COPY_SHOPS := {"fotocopias": "Fotocopias · Decanato", "copias_basicas": "Fotocopias · Ciclo Básico"}
 const TRAITS := ["Miopía", "Intolerancia a la lactosa", "Cabeza de pollo"]
 const GEAR := {"lentes": "Lentes para leer la pizarra", "agenda": "Agenda de bolsillo"}
 const ITEMS := {
@@ -13,7 +15,7 @@ const ITEMS := {
 	"agua": ["Agua", 0, 0, 45], "pollo": ["Porción de pollo", 9, 58, 0],
 	"milanesa": ["Sándwich de milanesa", 7, 48, 2], "cafe": ["Café espumoso", 4, 4, 25],
 	"jugo": ["Jugo", 3, 4, 37], "pan": ["Pan", 3, 25, 0],
-	"gaseosa": ["Gaseosa", 4, 2, 30], "licor": ["Licor", 12, 0, 0],
+	"gaseosa": ["Gaseosa", 4, 2, 30],
 	"almuerzo": ["Almuerzo del comedor", 6, 55, 12]
 }
 const VENDORS := {
@@ -21,7 +23,7 @@ const VENDORS := {
 	"kiosco": ["Kiosco del campus", "Dentro del campus · junto al ingreso principal", ["pan", "jugo", "agua", "leche", "sin_lactosa"]],
 	"pollo": ["Puesto de pollo", "Fuera del campus · cruza el ingreso principal", ["pollo", "agua"]],
 	"cafe": ["Café espumoso", "Fuera del campus · por la acera del ingreso", ["cafe", "pan", "agua"]],
-	"tienda": ["Tienda y licorería", "Fuera del campus · por la acera del ingreso", ["gaseosa", "jugo", "agua", "licor", "lentes", "agenda"]],
+	"tienda": ["Tienda de útiles y bebidas", "Fuera del campus · por la acera del ingreso", ["gaseosa", "jugo", "agua", "lentes", "agenda"]],
 	"camion": ["Camión de milanesas", "Fuera del campus · frente al ingreso, hacia el norte", ["milanesa", "jugo", "agua"]]
 }
 
@@ -36,6 +38,10 @@ var thirst := 0.0
 var backpack: Dictionary = {}
 var tasks: Dictionary = {}
 var notes: Dictionary = {}
+var copies: Dictionary = {}
+var lab_complete := false
+# Keep old inventory out of the playable catalog without losing it on save.
+var _legacy_stock := 0
 
 
 func restore(data: Variant) -> void:
@@ -58,14 +64,42 @@ func restore(data: Variant) -> void:
 	thirst = _number(stored.get("thirst"), 0.0, 0.0, 100.0)
 	backpack.clear()
 	var stock: Variant = stored.get("backpack")
+	_legacy_stock = 0
 	if stock is Dictionary:
+		_legacy_stock = int(_number(stock.get("licor"), 0, 0, CAPACITY))
 		for id in ITEMS:
 			var count := int(_number(stock.get(id), 0.0, 0.0, CAPACITY - load_count()))
 			if count > 0:
 				backpack[id] = count
 	tasks = stored["tasks"].duplicate() if stored.get("tasks") is Dictionary else {}
 	var saved_notes: Variant = stored.get("notes")
-	notes = saved_notes.duplicate(true) if saved_notes is Dictionary else {}
+	notes = {}
+	copies = {}
+	lab_complete = stored.get("lab_complete") is bool and stored["lab_complete"]
+	if saved_notes is Dictionary:
+		for key in saved_notes:
+			var note: Variant = saved_notes[key]
+			if key is String and valid_note(note):
+				notes[key] = note.duplicate(true)
+				if stored.get("copies") is Dictionary and stored["copies"].get(key) == true:
+					copies[key] = true
+
+
+static func valid_note(note: Variant) -> bool:
+	return note is Dictionary and note.get("title") is String and note.get("lines") is Array \
+		and not note["lines"].is_empty() and note["lines"].all(func(line: Variant) -> bool: return line is String)
+
+
+func photocopy(shop: String, key: String) -> String:
+	if not COPY_SHOPS.has(shop) or not valid_note(notes.get(key)):
+		return "Elige un apunte guardado en tu mochila."
+	if copies.has(key):
+		return "Ya tienes esta copia en la mochila."
+	if balance < COPY_COST:
+		return "Te falta un crédito para la copia."
+	balance -= COPY_COST
+	copies[key] = true
+	return "Copia guardada en Apuntes · " + str(notes[key]["title"])
 
 
 func _number(value: Variant, fallback: float, low: float, high: float) -> float:
@@ -75,8 +109,11 @@ func _number(value: Variant, fallback: float, low: float, high: float) -> float:
 
 
 func snapshot() -> Dictionary:
-	return {"finds": finds.duplicate(), "student_trait": student_trait, "equipment": equipment.duplicate(), "shops": shops.duplicate(), "minutes": minutes, "balance": balance, "hunger": hunger, "thirst": thirst,
-		"backpack": backpack.duplicate(), "tasks": tasks.duplicate(), "notes": notes.duplicate(true)}
+	var stock := backpack.duplicate()
+	if _legacy_stock > 0:
+		stock["licor"] = _legacy_stock
+	return {"copies": copies.duplicate(), "lab_complete": lab_complete, "finds": finds.duplicate(), "student_trait": student_trait, "equipment": equipment.duplicate(), "shops": shops.duplicate(), "minutes": minutes, "balance": balance, "hunger": hunger, "thirst": thirst,
+		"backpack": stock, "tasks": tasks.duplicate(), "notes": notes.duplicate(true)}
 
 
 func advance(elapsed: float) -> void:

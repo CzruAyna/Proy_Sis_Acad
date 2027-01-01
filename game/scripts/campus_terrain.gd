@@ -3,7 +3,6 @@ const Land = preload("res://scripts/campus_landscape.gd")
 const Geo = preload("res://scripts/campus_cartography.gd")
 const Roads = preload("res://scripts/campus_roads.gd")
 const Perimeter = preload("res://scripts/campus_perimeter.gd")
-const FONT = preload("res://assets/fonts/campus_pixel.fnt")
 const GRASS_ACCENTS := [
 	[Vector2(3752, 3496), Vector2(3970, 3516), Vector2(3948, 3618), Vector2(3778, 3618)],
 	[Vector2(3428, 3410), Vector2(3548, 3372), Vector2(3583, 3430), Vector2(3528, 3497), Vector2(3432, 3480)],
@@ -87,7 +86,6 @@ static func draw(canvas: CanvasItem, view: Rect2, phase: float = 0, detail: bool
 	if view.grow(120).has_point(entrance):
 		for index in range(-3, 4):
 			canvas.draw_rect(Rect2(entrance + Vector2(index * 8, -4), Vector2(4, 16)), Color("#d8d1b4"))
-		canvas.draw_string(FONT, entrance + Vector2(-50, -24), "INGRESO FNI", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#ede6ca"))
 	Perimeter.draw_boundary(canvas, view, detail)
 
 

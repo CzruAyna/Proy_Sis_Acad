@@ -11,12 +11,14 @@ signal landmark_requested(id: String)
 signal actor_requested(id: String)
 signal stairs_requested(id: String)
 signal vendor_requested(id: String)
+signal copies_requested(id: String)
 signal bottle_found(message: String)
 signal backpack_requested
 
 const Map = preload("res://scripts/campus_map.gd")
 const Neon = preload("res://scripts/neon_visuals.gd")
 const Architecture = preload("res://scripts/campus_architecture.gd")
+const ServiceArt = preload("res://scripts/campus_service_art.gd")
 const GameTables = preload("res://scripts/minigame_preview.gd")
 const Land = preload("res://scripts/campus_landscape.gd")
 const Terrain = preload("res://scripts/campus_terrain.gd")
@@ -30,6 +32,7 @@ const Scale = preload("res://scripts/campus_scale.gd")
 const AmbientCast = preload("res://scripts/campus_life.gd")
 const Collision = preload("res://scripts/campus_collision.gd")
 const Daily = preload("res://scripts/campus_daily.gd")
+const Labs = preload("res://scripts/campus_labs.gd")
 const Classes = preload("res://scripts/campus_classes.gd")
 const SPEED := Scale.WALK_SPEED
 const PLAYER_RADIUS := Scale.FOOT_RADIUS
@@ -50,6 +53,7 @@ var facing := Vector2.DOWN
 var stride := 0.0
 var moving := false
 var zoom := 2.0
+var hud_bottom := 150.0
 var paused := false
 var _held: Dictionary = {}
 var player_program := ""
@@ -72,6 +76,7 @@ var destination := Vector2.INF
 var _lesson: Dictionary = {}
 var _board_lines := 0
 static var _vendors: Dictionary = {}
+static var _services: Dictionary = {}
 static var _bottles: Dictionary = {}
 var _ambient_phase := 0.0
 var _ambient_tick := 0.0
@@ -154,15 +159,10 @@ func restore(saved: Dictionary) -> void:
 
 
 func _valid_visit(id: String) -> bool:
-	for building in buildings:
-		if Map.LEGACY_ROOMS.has(building["id"]) and id == str(building["id"]) + "/" + str(Map.LEGACY_ROOMS[building["id"]]):
-			return true
-		for room in building["rooms"]:
-			if id == str(building["id"]) + "/" + str(room):
-				return true
-		if id.begins_with(str(building["id"]) + "/") and Map.room_floor(building["id"], id.substr(str(building["id"]).length() + 1)) >= 0:
-			return true
-	return false
+	var parts := id.split("/", true, 1)
+	if parts.size() != 2:
+		return false
+	return parts[1] == Map.LEGACY_ROOMS.get(parts[0]) or Map.room_floor(parts[0], parts[1]) >= 0
 
 
 func snapshot() -> Dictionary:
@@ -354,9 +354,9 @@ static func _safe_outside_position(point: Vector2) -> Vector2:
 
 func nearby_building() -> Dictionary:
 	var closest := {}
-	var distance := Scale.OUTDOOR_REACH
+	var distance := Scale.OUTDOOR_REACH * Scale.OUTDOOR_REACH
 	for building in buildings:
-		var candidate := player.distance_to(building["door"])
+		var candidate := player.distance_squared_to(building["door"])
 		if candidate < distance:
 			closest = building
 			distance = candidate
@@ -369,7 +369,7 @@ func interaction_text() -> String:
 			if player.distance_to(Map.hall_exit(room_id)) < 36:
 				return "E · Salir al campus · Camina por el pasillo para elegir aula"
 			if _near_stairs():
-				return "E · Subir/bajar · Piso %d · distribución recreada" % floor_level
+				return "E · Escalera · %s · %s recreados" % [Map.floor_label(floor_level), Map.levels_label(room_id)]
 			var space := nearby_room()
 			return "E · Entrar a " + str(space["name"]) if not space.is_empty() else "Pasillo · Acércate a una puerta iluminada y pulsa E"
 		if player.distance_to(Map.room_exit(room_id, room_name)) < 36:
@@ -379,28 +379,47 @@ func interaction_text() -> String:
 			if not station.is_empty():
 				return "E · Ver mesa de " + str(station["title"])
 			return "Sala de juegos · Acércate a una mesa o al cartel del fondo"
+		var action := _indoor_action()
+		if not action.is_empty():
+			return "E · " + action
 		var feature := nearby_feature()
 		if not feature.is_empty():
 			return "E · " + str(feature["title"])
-		if player.y < 92:
-			if room_id == DEAN_OFFICE:
-				return "E · Trámites en Decanato"
-			if room_id == ASSISTANT_OFFICE:
-				return "E · Auxiliaturas en Dirección de Carrera"
-			if room_id in [Classes.BUILDING, "fis_mat"] and Map.room_kind(room_id, room_name) in ["classroom", "physics_virtual"]:
-				return "E · Horario y pizarra del aula"
-			return "E · Consultar actividades y otras aulas de este bloque"
+		if room_name == Map.DATA_ROOM:
+			return "Centro de datos · Acércate a las consolas del fondo"
 		return room_name + " · Acércate al tablero o a la puerta"
 	var building := nearby_building()
 	if not building.is_empty():
-		return "E · Entrar: " + str(building["name"])
+		return "E · Entrar a %s · %s en el juego" % [building["name"], Map.levels_label(building["id"])]
+	var copies := _closest_stall(service_positions())
+	if not copies.is_empty():
+		return "E · " + str(Daily.COPY_SHOPS[copies])
 	var vendor := nearby_vendor()
 	if not vendor.is_empty():
 		return "E · " + str(Daily.VENDORS[vendor][0])
 	var feature := nearby_feature()
 	if not feature.is_empty():
 		return "E · " + str(feature.get("title", "Conocer este diseño"))
-	return "WASD / flechas · Recorre caminos, jardines y edificios"
+	return "Acércate a una puerta o a un puesto y pulsa E"
+
+
+# The hint and the key must always pick the same action, even near a classmate.
+func _indoor_action() -> String:
+	var kind := Map.room_kind(room_id, room_name)
+	if player.y < 150:
+		if kind == "data_center":
+			return "Operar las consolas del centro de datos"
+		if room_id in [Classes.BUILDING, "fis_mat"] and kind in ["classroom", "physics_virtual"]:
+			return "Horario y pizarra del aula"
+		if kind in ["computer_lab", "physics_lab", "chemistry_lab"]:
+			return "Consultar práctica de laboratorio"
+	if player.y >= 92:
+		return ""
+	if room_id == DEAN_OFFICE:
+		return "Trámites en Decanato"
+	if room_id == ASSISTANT_OFFICE:
+		return "Auxiliaturas en Dirección de Carrera"
+	return "Consultar actividades del bloque"
 
 
 func interact() -> void:
@@ -423,23 +442,31 @@ func interact() -> void:
 				return_to_hall()
 			else:
 				leave_room()
-		elif Map.room_kind(room_id, room_name) == "games_room" and not nearby_game().is_empty():
+		else:
+			var station := nearby_game()
+			var action := _indoor_action()
+			var feature := nearby_feature()
+			if station.is_empty() and action.is_empty() and feature.is_empty():
+				return
 			paused = true
 			_held.clear()
-			minigame_requested.emit(str(nearby_game()["id"]))
-		elif not nearby_feature().is_empty():
-			paused = true
-			_held.clear()
-			actor_requested.emit(nearby_feature()["id"])
-		elif player.y < 92:
-			paused = true
-			_held.clear()
-			activity_requested.emit(Map.building(room_id), room_name)
+			if not station.is_empty():
+				minigame_requested.emit(str(station["id"]))
+			elif not action.is_empty():
+				activity_requested.emit(Map.building(room_id), room_name)
+			else:
+				actor_requested.emit(feature["id"])
 	else:
 		var building := nearby_building()
 		if not building.is_empty():
 			enter_building(str(building["id"]))
 		else:
+			var copies := _closest_stall(service_positions())
+			if not copies.is_empty():
+				paused = true
+				_held.clear()
+				copies_requested.emit(copies)
+				return
 			var vendor := nearby_vendor()
 			if not vendor.is_empty():
 				paused = true
@@ -484,10 +511,22 @@ static func vendor_positions() -> Dictionary:
 	return _vendors
 
 
+static func service_positions() -> Dictionary:
+	if _services.is_empty():
+		_services = {
+			"fotocopias": _safe_outside_position(Map.building(DEAN_OFFICE)["door"] + Vector2(-92, 60)),
+			"copias_basicas": _safe_outside_position(Map.building(Classes.BUILDING)["door"] + Vector2(96, 58))
+		}
+	return _services
+
+
 func nearby_vendor() -> String:
+	return _closest_stall(vendor_positions())
+
+
+func _closest_stall(positions: Dictionary) -> String:
 	var best := 42.0 * 42.0
 	var found := ""
-	var positions := vendor_positions()
 	for id: String in positions:
 		var distance := player.distance_squared_to(positions[id])
 		if distance < best:
@@ -496,12 +535,17 @@ func nearby_vendor() -> String:
 	return found
 
 
+func _classmate_point(index: int) -> Vector2:
+	var x := Map.room_size(room_id, room_name).x * 0.5
+	return Vector2(x + (-38 if index % 2 == 0 else 38), 202 + (index / 2) * 92)
+
+
 func nearby_feature() -> Dictionary:
 	if not room_id.is_empty():
 		var count := 0
 		for actor in cast_instances:
 			if actor.get("state", "") == "CLASS" and actor["building_id"] == room_id and actor["room_name"] == room_name:
-				var point := Vector2(Map.room_size(room_id, room_name).x / 2, 130 + count * 36)
+				var point := _classmate_point(count)
 				if player.distance_to(point) < 45:
 					return {"kind": "actor", "id": actor["instance_id"], "title": "Conversar · clase simulada"}
 				count += 1
@@ -554,7 +598,8 @@ func enter_building(id: String) -> bool:
 	camera = player
 	_held.clear()
 	progress_changed.emit(snapshot())
-	context_changed.emit(interaction_text())
+	_last_context = interaction_text()
+	context_changed.emit(_last_context)
 	queue_redraw()
 	return true
 
@@ -573,7 +618,8 @@ func return_to_hall() -> void:
 	camera = player
 	_held.clear()
 	progress_changed.emit(snapshot())
-	context_changed.emit(interaction_text())
+	_last_context = interaction_text()
+	context_changed.emit(_last_context)
 	queue_redraw()
 
 
@@ -594,7 +640,8 @@ func enter_room(id: String, selected_room: String) -> bool:
 		visited.append(visit)
 	_held.clear()
 	progress_changed.emit(snapshot())
-	context_changed.emit(interaction_text())
+	_last_context = interaction_text()
+	context_changed.emit(_last_context)
 	queue_redraw()
 	return true
 
@@ -607,7 +654,8 @@ func leave_room() -> void:
 	camera = player
 	_held.clear()
 	progress_changed.emit(snapshot())
-	context_changed.emit(interaction_text())
+	_last_context = interaction_text()
+	context_changed.emit(_last_context)
 	queue_redraw()
 
 
@@ -619,12 +667,15 @@ func change_floor(level: int) -> bool:
 	camera = player
 	_held.clear()
 	progress_changed.emit(snapshot())
-	context_changed.emit(interaction_text())
+	_last_context = interaction_text()
+	context_changed.emit(_last_context)
 	queue_redraw()
 	return true
 
 
 func _draw() -> void:
+	if size.x < 16 or size.y < 16:
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#0c1720"))
 	zoom = maxf(2, floorf(minf(size.x / 420.0, size.y / 220.0)))
 	if room_id.is_empty():
@@ -633,7 +684,17 @@ func _draw() -> void:
 	var extent := size / zoom
 	var origin := camera - extent * 0.5
 	origin.x = clampf(origin.x, minf(0, (world_size.x - extent.x) * 0.5), maxf(0, world_size.x - extent.x))
-	origin.y = clampf(origin.y, minf(0, (world_size.y - extent.y) * 0.5), maxf(0, world_size.y - extent.y))
+	if room_id.is_empty():
+		origin.y = clampf(origin.y, 0, maxf(0, world_size.y - extent.y))
+	else:
+		# Reserve screen space for status and key hints above the room and below its exit.
+		var top := hud_bottom / zoom
+		var bottom := 108.0 / zoom
+		origin.y = clampf(origin.y + (bottom - top) * 0.5, -top, maxf(-top, world_size.y - extent.y + bottom))
+		# Keep the whole board below the HUD as the player approaches it.
+		if not room_name.is_empty() and camera.y < 260:
+			var limit := minf(150.0, extent.y - top - bottom - 4)
+			origin.y = lerpf(-top, origin.y, smoothstep(limit, 260, camera.y))
 	draw_set_transform((-origin * zoom).round(), 0, Vector2.ONE * zoom)
 	if room_id.is_empty():
 		_draw_campus(Rect2(origin, extent))
@@ -645,7 +706,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if animations_enabled and room_id.is_empty():
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.07, 0.12, 0.29, _night_strength() * 0.48))
-	_draw_minimap()
+	if room_id.is_empty():
+		_draw_minimap()
 
 
 func _draw_minimap() -> void:
@@ -661,13 +723,13 @@ func _draw_minimap() -> void:
 	for block in buildings:
 		var footprint: Rect2 = block["rect"]
 		draw_rect(Rect2(rect.position + footprint.position * scale_map, footprint.size * scale_map), Color("#729a87"))
-	var here := player if room_id.is_empty() else _outside
+	var here := player
 	if destination.is_finite():
 		var goal := rect.position + destination * scale_map
 		draw_line(rect.position + here * scale_map, goal, Color("#cbb77f"), 1)
 		draw_circle(goal, 4, Color("#ffbd50"))
 	var marker := rect.position + here * scale_map
-	var direction := facing if room_id.is_empty() else _exterior_facing
+	var direction := facing
 	draw_colored_polygon(PackedVector2Array([marker + direction * 7, marker - direction * 4 + direction.orthogonal() * 4, marker - direction * 4 - direction.orthogonal() * 4]), Color.WHITE)
 	for i in 3:
 		draw_rect(Rect2(0, i * 6, 18 - i * 6, 6), Color.BLACK)
@@ -675,19 +737,22 @@ func _draw_minimap() -> void:
 
 
 func _draw_campus(view: Rect2) -> void:
+	var signs := ServiceArt.new(view, player, destination, maxf(hud_bottom / zoom + 3, view.size.y * 0.27))
 	Terrain.draw(self, view, _ambient_phase if animations_enabled else 0)
 	Perimeter.draw_traffic(self, view, _ambient_phase if animations_enabled else 0)
 	for row in Map.COURTS:
-		var rect := Architecture.court_rect(row)
+		var rect := Map.court_rect(row)
 		if not view.intersects(rect):
 			continue
-		Architecture.court(self, row)
-		_sign(rect.position + Vector2(4, 16), str(row[0]), 10)
+		Architecture.court(self, row, rect)
+		var corner := rect.position + Vector2(10, 16)
+		signs.add(corner, str(row[0]), Rect2(corner, Vector2(4, 4)))
 	for building in buildings:
 		var rect: Rect2 = building["rect"]
 		if not view.grow(80).intersects(rect):
 			continue
 		_draw_building(building, view)
+		signs.add_building(building)
 	for id in bottle_positions():
 		var spot: Vector2 = bottle_positions()[id]
 		if daily.finds.has(id) or not view.grow(12).has_point(spot):
@@ -716,49 +781,47 @@ func _draw_campus(view: Rect2) -> void:
 			if item.get("state", "") == "PET":
 				for offset in [Vector2(-4, -34), Vector2(2, -34), Vector2(-6, -32), Vector2(4, -32), Vector2(-4, -30), Vector2(2, -30), Vector2(-2, -28), Vector2(0, -28), Vector2(0, -26)]:
 					draw_rect(Rect2(Vector2(item["point"]) + offset, Vector2(3, 3)), Color("#f2c477"))
-	# Wayfinding stays readable above canopies and roof details.
-	for block in buildings:
-		if view.grow(80).intersects(block["rect"]):
-			_sign(Rect2(block["rect"]).position + Vector2(3, -8), str(block["name"]), 10)
-	var positions := vendor_positions()
-	for id: String in positions:
-		var point: Vector2 = positions[id]
-		if view.grow(45).has_point(point):
-			draw_rect(Rect2(point + Vector2(-18, -26), Vector2(36, 23)), Color("#483c36"))
-			draw_rect(Rect2(point + Vector2(-20, -29), Vector2(40, 9)), Color("#ffbd77"))
-			draw_rect(Rect2(point + Vector2(-14, -17), Vector2(28, 7)), Color("#54a789"))
-			_sign(point + Vector2(-18, -34), Daily.VENDORS[id][0], 9)
-	if destination.is_finite() and view.grow(50).has_point(destination):
-		draw_circle(destination, 19.0, Color("#ffe184"), false, 2.0)
-		draw_colored_polygon(PackedVector2Array([destination + Vector2(-8, -29), destination + Vector2(8, -29), destination + Vector2(0, -19)]), Color("#ffe184"))
+	signs.draw_stalls(self, view, vendor_positions())
+	signs.draw_stalls(self, view, service_positions())
+	if destination.is_finite() and view.grow(30).has_point(destination):
+		# A ground marker leaves the sign and the interaction target visible.
+		for side in [-1, 1]:
+			var tip := destination + Vector2(14 * side, 4)
+			for index in 4:
+				draw_rect(Rect2(tip + Vector2(index * 2 * side, -index * 2), Vector2(2, 4 * index + 2)), ServiceArt.GOLD)
+	signs.draw_signs(self)
 
 
 func _draw_building(building: Dictionary, view: Rect2) -> void:
 	Architecture.building(self, building, view)
 	var door: Vector2 = building["door"]
-	var top_access := bool(building.get("door_top", false))
-	var door_rect := Rect2(door - Vector2(9, 0 if top_access else 18), Vector2(18, 17))
-	draw_rect(door_rect, Color("#223a40"))
-	draw_rect(door_rect.grow(-3), Color("#6ddab9"))
-	draw_rect(Rect2(door - Vector2(11, 0), Vector2(22, 3)), Color("#d4c7a0"))
-	if view.grow(100).has_point(door):
-		_sign(door + Vector2(-24, -22), str(building["name"]), 8)
-	if player.distance_to(door) < Scale.OUTDOOR_REACH:
-		draw_rect(door_rect.grow(2), Color("#fff1a6"), false, 1)
+	if view.grow(40).has_point(door):
+		Architecture.entrance(self, building, player.distance_to(door) < Scale.OUTDOOR_REACH)
 
 
 func _draw_room() -> void:
 	var building := Map.building(room_id)
 	var kind := Map.room_kind(room_id, room_name)
 	var layout := Map.room_layout(room_id, room_name)
-	RoomArt.draw(self, layout, room_name, _lesson.get("lines", []).slice(0, _board_lines))
+	var lines: Array = _lesson.get("lines", []).slice(0, _board_lines)
+	var subject := str(_lesson.get("code", ""))
+	if _lesson.is_empty() and room_id in [Classes.BUILDING, "fis_mat"]:
+		for row in class_schedule:
+			if row["room"] == room_name:
+				subject = str(row["code"])
+				lines = ["Próxima sesión · " + subject, Classes.timing(row), "E · Consultar horario y esperar"]
+				break
+	if daily.needs_glasses() and (not _lesson.is_empty() or Labs.LESSONS.has(room_name)):
+		lines = ["Necesitas lentes · Pulsa E para pedirlos"]
+		subject = ""
+	RoomArt.draw(self, layout, room_name, lines, subject)
 	if not _lesson.is_empty():
-		var lectern := Vector2(layout["size"].x / 2 + 70, 90)
+		var lectern := Vector2(layout["size"].x / 2 + 130, 142)
 		draw_texture_rect(Cast.texture("personal_docente"), Rect2(lectern - Vector2(12, 30), Vector2(24, 32)), false)
 	var count := 0
 	for actor in cast_instances:
 		if actor.get("state", "") == "CLASS" and actor["building_id"] == room_id and actor["room_name"] == room_name:
-			var point := Vector2(layout["size"].x / 2, 130 + count * 36)
+			var point := _classmate_point(count)
 			draw_texture_rect(Cast.texture(actor["id"]), Rect2(point - Vector2(12, 30), Vector2(24, 32)), false)
 			count += 1
 			if count == 4:
@@ -766,15 +829,14 @@ func _draw_room() -> void:
 	if kind == "games_room":
 		_draw_games_room()
 		return
-	_sign(Vector2(40, 52), room_name, 10)
 	var cue := "E: ACTIVIDADES"
 	if room_id == DEAN_OFFICE:
 		cue = "E: TRÁMITES"
 	elif room_id == ASSISTANT_OFFICE:
 		cue = "E: AUXILIATURAS"
-	elif room_id in [Classes.BUILDING, "fis_mat"] and kind in ["classroom", "physics_virtual"]:
-		cue = "E: PIZARRA"
-	_sign(Vector2(32, 80), cue, 10)
+	if kind not in ["classroom", "computer_lab", "physics_virtual", "data_center", "physics_lab", "chemistry_lab"]:
+		_sign(Vector2(40, 52), room_name, 10)
+		_sign(Vector2(32, 80), cue, 10)
 	var exit := Map.room_exit(room_id, room_name)
 	draw_rect(Rect2(exit + Vector2(-18, 6), Vector2(36, 16)), Color("#6ddab9"))
 	_sign(exit + Vector2(-20, 4), "PASILLO" if building["rooms"].size() > 1 else "SALIR", 10)
@@ -804,7 +866,7 @@ func _draw_hall() -> void:
 		for x in range(28, 694, 16):
 			draw_rect(Rect2(x, y, 15, 15), Color("#adb0a0") if (x + y) % 32 == 0 else Color("#989f96"))
 	draw_rect(Rect2(22, 24, 676, 16), Color("#666c69"))
-	var heading := str(Map.building(room_id)["name"]) + " · " + ("PB" if floor_level == 0 else "PISO %d" % floor_level)
+	var heading := "%s · %s · %s" % [Map.building(room_id)["name"], Map.floor_label(floor_level), Map.levels_label(room_id)]
 	var heading_width := Neon.PIXEL_FONT.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	_sign(Vector2(360 - heading_width * 0.5, 22), heading, 11)
 	for space in Map.hall_rooms(room_id, floor_level):
@@ -819,7 +881,7 @@ func _draw_hall() -> void:
 		for column in range(4):
 			var p := rect.position + Vector2(24 + column * 52, 42)
 			draw_rect(Rect2(p, Vector2(30, 13)), Color("#92765a"))
-			draw_rect(Rect2(p + Vector2(7, -6), Vector2(16, 10)), Color("#46666e") if Map.room_kind(room_id, str(space["name"])) == "computer_lab" else Color("#ddd5b7"))
+			draw_rect(Rect2(p + Vector2(7, -6), Vector2(16, 10)), Color("#46666e") if Map.room_kind(room_id, caption) in ["computer_lab", "data_center"] else Color("#ddd5b7"))
 		var door: Vector2 = space["door"]
 		var left := door.x < 360
 		var frame := Vector2(298 if left else 416, door.y - 13)

@@ -1,5 +1,7 @@
 # Guía y rutina estudiantil
 
+Consulta [Aulas, laboratorios y servicios](AULAS_Y_SERVICIOS.md) para las nuevas prácticas y fotocopiadoras.
+
 ## Cómo jugar
 
 - En el campus, pulsa **G** para abrir la guía. Al marcar un destino se
@@ -20,7 +22,7 @@
   cambiar entre **Alimentos**, **Carpetas** y **Apuntes** con **1–3** o **←/→**.
   Selecciona alimentos con **↑/↓** y consúmelos con **Enter**.
   El comedor y el kiosco están dentro del campus. Encuentra el pollo, el café
-  espumoso, la tienda con licor y el camión de milanesas por el ingreso exterior.
+  espumoso, la tienda de útiles y bebidas y el camión de milanesas por el ingreso exterior.
 
 ## Teclas según la pantalla
 
@@ -37,8 +39,7 @@
 El saldo inicial y la asignación por semana simulada son de 100 créditos.
 La mochila tiene 12 espacios para consumibles y conserva aparte documentos
 y apuntes. Hay agua sin costo. El hambre y la sed crecen con el tiempo
-jugable y reducen un poco la velocidad al alcanzar un nivel alto. El licor
-es un producto recreado sin efecto de hidratación. Los precios, horarios,
+jugable y reducen un poco la velocidad al alcanzar un nivel alto. Las copias cuestan un crédito por apunte. Los precios, horarios,
 contenidos de pizarra y ubicaciones de puestos son valores del juego.
 
 El reloj, la mochila y las necesidades se guardan con la exploración de cada

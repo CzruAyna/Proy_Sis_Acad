@@ -33,6 +33,9 @@ no se aplican como arreglos de presentación.
 
 ## Estado vigente
 
+Actualización del 1 de enero de 2027. Las mejoras del campus se detallan en
+[Aulas, laboratorios y servicios](AULAS_Y_SERVICIOS.md).
+
 | Requisito | Estado y evidencia | Pendiente y criterio de cierre |
 |---|---|---|
 | FIX-1: validar partidas | Implementado en `ee3adb5`; validación de estado y `test_save_tamper.gd`. | Mantener regresiones para estados antiguos y dañados. |
@@ -40,7 +43,7 @@ no se aplican como arreglos de presentación.
 | FIX-3: guardar aunque falle el respaldo | Implementado; advertencia sin impedir el reemplazo principal. | Mantener pruebas de fallos de almacenamiento. |
 | FIX-4: perfil global robusto | Implementado; temporal, respaldo, copia del dañado y aviso. | Véase [auditoría de guardado](AUDITORIA_GUARDADO.md). |
 | FIX-5: constante de carga extra | Implementado: `EXTRA_LOAD_MIN_AVERAGE`; sin cambiar el umbral. | Ninguno específico de presentación. |
-| FIX-6: retirar licor del modo educativo | Pendiente, motor/contenido. | Filtrar oferta, compra, mochila y uso; no basta ocultar un botón. |
+| FIX-6: retirar licor del modo educativo | Implementado en `campus_daily.gd` y probado en `test_campus_services.gd`. | Conservar la compatibilidad de existencias antiguas al desarrollar ADU. |
 | ADU-1: puerta central y comandos | Pendiente, motor/interfaz. | Predeterminado apagado, confirmación, persistencia, HUD y pruebas de exclusión de Simular/feria. |
 | ADU-2: filtrar contenido adulto | Pendiente, motor/contenido. | Marcar datos, filtrar tiendas y guardar inventario oculto sin pérdida ni uso educativo. |
 | ADU-3: bar oculto | Pendiente, contenido/interfaz. | Recurso propio, interacción jugable y filtro central comprobado. |
@@ -55,17 +58,17 @@ no se aplican como arreglos de presentación.
 | UI-8: mochila y celular | Pendiente, frontend. | Cuadrícula de inventario y estados de clases, con navegación sin rueda. |
 | UI-9: inicio | Se conserva el diseño previamente aprobado. | Frontend: cualquier ajuste posterior debe respetar sus cuatro acciones y composición. |
 | UI-10 / UI-12: tipografía y tokens | Parcial: `ui_design.gd`, función común, escala 80/100/120; migrados controles comunes, campus, paginador y demostraciones de estudio. | Frontend: migrar tamaños restantes de vistas especializadas; no se afirma que desaparecieron todos los literales. |
-| UI-11: letreros próximos | Pendiente, frontend. | Evitar solapes de ingreso/puestos, respetar cercanía y bordes de cámara. |
+| UI-11: letreros próximos | Implementado en `campus_service_art.gd` y `test_campus_signs.gd`. | Validar señalización con jugadores. |
 | UI-13: componentes compartidos | Parcial: botones, tarjetas, pestañas, iconos y necesidades reutilizables. | Frontend: ListRow, Badge, KeyCap y pantalla de muestra completa. |
 | UI-14: tablero del campus | Parcial: pestañas activas y acción siguiente visible. | Frontend: resumen de progreso, dinero y fecha en tarjetas compactas. |
 | UI-15: historial | Parcial: plan agrupado, nota sin decimales y resultado con símbolo; nota exacta en ayuda emergente. | Frontend: tabla y filtro; conservar cada intento y su plan de origen. |
-| UI-16: tiendas | Parcial: acciones con marco e icono. | Frontend: filas de producto con precio y efectos comparables. |
+| UI-16: tiendas | Filas con producto, efectos, saldo, precio e impedimentos de compra. | Revisar comprensión con jugadores. |
 | UI-17: exámenes | Parcial: panel oscuro, pregunta legible, respuestas a ancho completo y teclas; proyectos y defensas amplían acciones. | Frontend/motor: puntos de avance y modelos de estudio propios por materia; no mostrar un modelo genérico como verificado. |
 | UI-18: celebraciones | Pendiente, frontend. | Pantallas para semestre, auxiliatura y título usando los estados reales. |
-| UI-19: logros | Pendiente, frontend. | Medallas, progreso y siluetas sin revelar logros secretos antes de tiempo. |
+| UI-19: logros | Filtros, medallas y metas con progreso en `achievement_board.gd`. | Mantener la reserva de secretos y pruebas del perfil global. |
 | UI-20: feria | Pendiente, frontend/motor. | Texto grande, avance automático y exclusión de contenido adulto. |
 | UI-21: reglas de minijuegos | Pendiente, frontend. | Ayuda breve, rival y dificultad identificables, controles completos. |
-| UI-22: mapa y accesos | Pendiente, frontend. | Etiquetas por zoom, entradas identificadas y colisiones revisadas. |
+| UI-22: mapa y accesos | Rótulos según zoom, puertas y rutas a ocho puestos comprobadas. | Confirmar accesos reales con referencias fechadas. |
 | UI-23: variedad de exteriores | Pendiente, frontend/datos. | Comparar recreaciones con referencias originales, sin inventar plantas reales. |
 | BUG-1: páginas repetidas | Corregido en la herramienta de captura: usaba un índice como salto relativo. El paginador ofrece ahora `go_to_page`. | Mantener cobertura de todos los registros; no atribuir a la partida un fallo exclusivo del capturador. |
 | BUG-2: texto de puertas | Pendiente de reproducción, frontend. | Recorrer entradas y salida; cambiar el rótulo únicamente donde el estado real sea incorrecto. |

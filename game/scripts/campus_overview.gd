@@ -3,6 +3,8 @@ extends Control
 signal view_changed
 signal closed
 
+const Daily = preload("res://scripts/campus_daily.gd")
+const World = preload("res://scripts/campus_world.gd")
 const Map = preload("res://scripts/campus_map.gd")
 const Neon = preload("res://scripts/neon_visuals.gd")
 const Land = preload("res://scripts/campus_landscape.gd")
@@ -11,17 +13,25 @@ const Compass = preload("res://scripts/campus_compass.gd")
 const Geo = preload("res://scripts/campus_cartography.gd")
 const Scale = preload("res://scripts/campus_scale.gd")
 const ZOOM_LEVELS := [1.0, 1.5, 2.2, 3.2, 4.5]
+const STALL_LABELS := {
+	"comedor": "Comedor", "kiosco": "Kiosco", "tienda": "Tienda",
+	"cafe": "Café", "camion": "Milanesas", "pollo": "Pollo"
+}
 const SECTORS := {
-	"metalurgia": "Metalurgia", "mecanica": "Mecánica", "admin_sis": "Sistemas e Informática",
+	"decanato": "Decanato", "sis_a": "Sistemas A · Datos", "sis_e": "Juegos",
+	"basicas": "Ciclo Básico", "fis_mat": "Bloque 100",
+	"metalurgia": "Metalurgia", "mecanica": "Mecánica", "admin_sis": "Dirección",
 	"electrica_aulas": "Eléctrica", "civil": "Civil", "industrial": "Industrial",
 	"geologia": "Geología", "minas": "Minas", "quimica_lab": "Química",
-	"basicas": "Ciclo Básico", "matematicas": "Matemáticas", "fisica": "Física",
-	"decanato": "Decanatura"
+	"matematicas": "Matemáticas", "fisica": "Física"
 }
 
 var state: Dictionary = {}
 var label_size := 14
 var destination := Vector2.INF
+var destination_name := ""
+var _buildings := Map.buildings()
+var _stalls := {}
 var zoom_index := 0
 var map_center := Map.SIZE * 0.5
 var _player := Map.SPAWN
@@ -46,6 +56,8 @@ func _ready() -> void:
 			_heading = Vector2.UP
 	for id in state.get("visited", []):
 		_visited[str(id).get_slice("/", 0)] = true
+	_stalls = World.vendor_positions().duplicate()
+	_stalls.merge(World.service_positions())
 	resized.connect(_clamp_view)
 
 
@@ -130,6 +142,8 @@ func _shortcut_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
+	if size.x < 24 or size.y < 24:
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#13252a"))
 	var scale := _map_scale()
 	var offset := size * 0.5 - map_center * scale
@@ -146,10 +160,13 @@ func _draw() -> void:
 			draw_rect(rect, color)
 		else:
 			draw_colored_polygon(polygon, color)
-	for building in Map.buildings():
+	for building in _buildings:
 		if not view.intersects(building["rect"]):
 			continue
 		draw_colored_polygon(building["footprint"], Color("#87c7ab") if _visited.has(building["id"]) else Color("#4d6970"))
+		if zoom_index > 0:
+			var edge := Vector2(7, 7) / scale
+			draw_rect(Rect2(building["door"] - edge * 0.5, edge), Color("#7cf1d0"))
 	draw_set_transform(Vector2.ZERO)
 	var player_position := offset + _player * scale
 	_draw_labels(offset, scale, player_position)
@@ -171,23 +188,55 @@ func _draw_labels(offset: Vector2, scale: float, player_position: Vector2) -> vo
 		Rect2(player_position - Vector2.ONE * 17, Vector2.ONE * 34)
 	]
 	var visible_area := Rect2(Vector2.ONE * 5, size - Vector2.ONE * 10)
+	if destination.is_finite():
+		var goal := offset + destination * scale
+		taken.append(Rect2(goal - Vector2.ONE * 10, Vector2.ONE * 20))
+		if not destination_name.is_empty():
+			_place_label(destination_name, goal, label_size, visible_area, taken, Color("#ffe184"))
+	var pins := {}
+	for id in _stalls:
+		var point: Vector2 = offset + _stalls[id] * scale
+		if not visible_area.has_point(point) or point.distance_to(player_position) < 13:
+			continue
+		pins[id] = point
+		var bounds := Rect2(point - Vector2(4, 4), Vector2(8, 8))
+		taken.append(bounds)
+		draw_rect(bounds.grow(1), Color("#13282e"))
+		if Daily.COPY_SHOPS.has(id):
+			draw_rect(bounds, Color("#9ed2ff"))
+			draw_rect(Rect2(point - Vector2(2, 1), Vector2(4, 1)), Color("#13282e"))
+		else:
+			draw_circle(point, 4, Color("#ffc485"))
 	for id in SECTORS:
 		var building := Map.building(id)
-		_place_label(SECTORS[id], offset + Rect2(building["rect"]).get_center() * scale, label_size, visible_area, taken)
-	if zoom_index > 0:
+		var caption := str(SECTORS[id])
+		if zoom_index > 0 and (Map.floor_count(id) > 1 or id == World.DEAN_OFFICE):
+			caption += " · " + Map.levels_label(id)
+		if destination_name.is_empty() or destination != building["door"]:
+			_place_label(caption, offset + Vector2(building["door"]) * scale, label_size, visible_area, taken)
+	for id in pins:
+		if not destination_name.is_empty() and destination == _stalls[id]:
+			continue
+		if Daily.COPY_SHOPS.has(id):
+			_place_label("Fotocopias", pins[id], label_size, visible_area, taken, Color("#9ed2ff"))
+		elif zoom_index > 0 or id == "comedor":
+			_place_label(STALL_LABELS[id], pins[id], label_size, visible_area, taken, Color("#ffc485"))
+	if zoom_index == 0:
+		_place_label("Tiendas · Ingreso", offset + Map.SPAWN * scale, label_size, visible_area, taken, Color("#ffc485"))
+	else:
 		for item in Land.landmarks():
 			_place_label(item["title"], offset + Vector2(item["point"]) * scale, label_size - 2, visible_area, taken)
-		for building in Map.buildings():
-			if not SECTORS.has(building["id"]):
-				_place_label(building["name"], offset + Rect2(building["rect"]).get_center() * scale, label_size - 2, visible_area, taken)
+		for building in _buildings:
+			if not SECTORS.has(building["id"]) and building["id"] != "comedor":
+				_place_label(building["name"], offset + Vector2(building["door"]) * scale, label_size - 2, visible_area, taken)
 
 
-func _place_label(title: String, point: Vector2, font_size: int, area: Rect2, taken: Array[Rect2]) -> void:
+func _place_label(title: String, point: Vector2, font_size: int, area: Rect2, taken: Array[Rect2], color: Color = Color("#f5f1d8")) -> void:
 	if not area.has_point(point):
 		return
 	var width := Neon.PIXEL_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 10
 	var label_extent := Vector2(width, font_size + 6)
-	for shift in [Vector2(-width * 0.5, -font_size - 12), Vector2(7, 5), Vector2(-width - 7, 5), Vector2(-width * 0.5, 15), Vector2(-width * 0.5, -font_size - 34)]:
+	for shift in [Vector2(-width * 0.5, -font_size - 12), Vector2(7, 5), Vector2(-width - 7, 5), Vector2(-width * 0.5, 15), Vector2(-width * 0.5, -font_size - 34), Vector2(18, -font_size - 4), Vector2(-width - 18, -font_size - 4), Vector2(20, -font_size - 42), Vector2(-width - 20, -font_size - 42)]:
 		var box := Rect2((point + shift).round(), label_extent)
 		if not area.encloses(box):
 			continue
@@ -196,7 +245,7 @@ func _place_label(title: String, point: Vector2, font_size: int, area: Rect2, ta
 		taken.append(box)
 		draw_line(point, point.clamp(box.position, box.end), Color("#203439"), 2)
 		draw_rect(box, Color("#13282e"))
-		draw_string(Neon.PIXEL_FONT, box.position + Vector2(5, font_size + 1), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#f5f1d8"))
+		draw_string(Neon.PIXEL_FONT, box.position + Vector2(5, font_size + 1), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 		return
 
 

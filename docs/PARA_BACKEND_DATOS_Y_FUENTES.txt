@@ -198,3 +198,14 @@ materia, paralelo, piso y aula, y temarios o ejercicios autorizados.
 Para los puestos, aportar un croquis orientado o fotos propias autorizadas
 del ingreso, el comedor y la acera exterior que permitan ubicar cada lugar.
 Los comercios, sus precios y la asignación semanal son mecánicas del juego.
+
+AULAS, LABORATORIOS Y SERVICIOS, 01/01/2027
+Véase docs/AULAS_Y_SERVICIOS.md. Para identificar los espacios hacen falta
+plantas fechadas de Decanato, Básicas, Bloque 100 y Sistemas A/B, niveles
+habilitados, accesos públicos, croquis de los comercios y fotocopiadoras.
+La ficha de Física de 2025 indica aula 101. Revisar la correspondencia con
+CU-106 del juego antes de cambiar códigos de partidas o talleres.
+Pedir fotos autorizadas de las aulas y laboratorios, por sala y planta, sin
+datos de personas ni detalles de acceso restringido. Validar únicamente las
+referencias públicas sobre el centro de datos. La sala en Sistemas A es
+didáctica. El dibujo de sillas no permite deducir aforos institucionales.

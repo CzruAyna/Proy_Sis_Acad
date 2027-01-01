@@ -1,6 +1,5 @@
 extends RefCounted
 ## Original pixel geometry, inspired by the plan and reference photographs.
-const Map = preload("res://scripts/campus_map.gd")
 const Geo = preload("res://scripts/campus_cartography.gd")
 const FONT = preload("res://assets/fonts/campus_pixel.fnt")
 
@@ -39,12 +38,6 @@ static func building(canvas: CanvasItem, data: Dictionary, view: Rect2 = Rect2()
 				canvas.draw_rect(Rect2(x + 4, a.y + 3, 2, 7), Color("#c8baa0"))
 	var center := rect.get_center().snapped(Vector2(2, 2))
 	if id in ["fis_mat", "basicas"]:
-		var levels := Map.floor_count(id)
-		for level in range(levels):
-			for x in range(int(rect.position.x + 12), int(rect.end.x - 12), 36):
-				var point := Vector2(x, rect.end.y + 2 + level * 2)
-				if not view.has_area() or view.grow(16).has_point(point):
-					canvas.draw_rect(Rect2(point, Vector2(22, 2)), Color("#d2ba6c") if level % 2 == 0 else Color("#88b4be"))
 		for index in range(1, 4):
 			var y := rect.position.y + rect.size.y * index / 4
 			var a := Vector2(rect.position.x + 4, y)
@@ -101,6 +94,47 @@ static func building(canvas: CanvasItem, data: Dictionary, view: Rect2 = Rect2()
 				canvas.draw_rect(Rect2(point, Vector2(12, 7)), Color("#a3bfc2"))
 
 
+static func entrance(canvas: CanvasItem, block: Dictionary, active: bool) -> void:
+	var door: Vector2 = block["door"]
+	var top: bool = block.get("door_top", false)
+	var p := door - Vector2(18, -1 if top else 28)
+	# Some mapped wings stop short of the door. Join the threshold to the
+	# nearest facade with paving, without changing the playable footprint.
+	var outline: PackedVector2Array = block["footprint"]
+	var closest := Vector2.INF
+	for i in outline.size():
+		var foot := Geometry2D.get_closest_point_to_segment(door, outline[i], outline[(i + 1) % outline.size()])
+		if foot.distance_squared_to(door) < closest.distance_squared_to(door):
+			closest = foot
+	if door.distance_squared_to(closest) > 28 * 28:
+		canvas.draw_line(door, closest, Color("#7d7058"), 32)
+		canvas.draw_line(door, closest, Color("#d2bd96"), 27)
+		canvas.draw_dashed_line(door, closest, Color("#a79172"), 21, 6, false)
+	var dean: bool = block["id"] == "decanato"
+	var trim := Color("#eabc68") if dean else (Color("#75bccd") if block["id"].begins_with("sis_") else Color("#83c7a6"))
+	var stone := Color("#f1d6a3") if dean else Color("#ccc4a6")
+	canvas.draw_rect(Rect2(p + Vector2(2, 4), Vector2(36, 27)), Color("#26374088"))
+	canvas.draw_rect(Rect2(p, Vector2(36, 28)), Color("#1c3240"))
+	canvas.draw_rect(Rect2(p + Vector2(-2, 0), Vector2(40, 5)), trim)
+	for x in [2, 29]:
+		canvas.draw_rect(Rect2(p + Vector2(x, 5), Vector2(5, 22)), stone)
+		canvas.draw_rect(Rect2(p + Vector2(x - 1, 5), Vector2(7, 3)), stone.darkened(0.2))
+		canvas.draw_rect(Rect2(p + Vector2(x - 1, 23), Vector2(7, 4)), stone.darkened(0.15))
+	for x in [9, 19]:
+		canvas.draw_rect(Rect2(p + Vector2(x, 8), Vector2(8, 18)), Color("#275b65"))
+		canvas.draw_rect(Rect2(p + Vector2(x, 8), Vector2(8, 4)), Color("#70acac"))
+		canvas.draw_rect(Rect2(p + Vector2(x + (5 if x == 9 else 1), 17), Vector2(2, 5)), Color("#ecda9e"))
+	if dean:
+		for step in 4:
+			canvas.draw_rect(Rect2(p + Vector2(1 + step * 4, -2 * (step + 1)), Vector2(34 - step * 8, 2)), stone)
+		canvas.draw_rect(Rect2(p + Vector2(16, -5), Vector2(4, 4)), Color("#916441"))
+	var threshold := door - Vector2(15, 2)
+	canvas.draw_rect(Rect2(threshold, Vector2(30, 5)), Color("#1e3238"))
+	canvas.draw_rect(Rect2(threshold + Vector2(1, 1), Vector2(28, 3)), Color("#fff8a2") if active else Color("#77eac1"))
+	if active:
+		canvas.draw_rect(Rect2(p - Vector2(3, 1), Vector2(42, 30)), Color("#fff8a2"), false, 1)
+
+
 static func _offset(points: PackedVector2Array, displacement: Vector2) -> PackedVector2Array:
 	var shifted := PackedVector2Array()
 	for point in points:
@@ -130,12 +164,7 @@ static func tree(canvas: CanvasItem, point: Vector2) -> void:
 			canvas.draw_line(point + Vector2(0, -4), point + Vector2(-6, -15), Color("#75664f"), 2, false)
 
 
-static func court_rect(row: Array) -> Rect2:
-	return Map.court_rect(row)
-
-
-static func court(canvas: CanvasItem, row: Array) -> void:
-	var rect := court_rect(row)
+static func court(canvas: CanvasItem, row: Array, rect: Rect2) -> void:
 	var name := str(row[0])
 	var field := rect.grow(-8)
 	var ink := Color("#d6dac0")
@@ -199,17 +228,3 @@ static func court(canvas: CanvasItem, row: Array) -> void:
 				var amount := absf((strip + 0.5) / 12 - 0.5)
 				var p := rect.position + Vector2(strip * rect.size.x / 12, 0)
 				canvas.draw_rect(Rect2(p, Vector2(rect.size.x / 12 - 2, rect.size.y)), Color("#566b89").lightened(0.2 - amount * 0.5))
-
-
-static func plaza(canvas: CanvasItem) -> void:
-	# The central paved walk and side planters echo the reference photographs.
-	var paving := Rect2(1198, 760, 84, 616)
-	canvas.draw_rect(paving, Color("#b7ad93"))
-	for y in range(768, 1376, 12):
-		for x in range(1200, 1280, 12):
-			canvas.draw_rect(Rect2(x, y, 10, 10), Color("#c2b69a") if (x + y) % 24 == 0 else Color("#b6ac94"))
-	for y in [884, 1016, 1184, 1320]:
-		for x in [1182, 1292]:
-			canvas.draw_rect(Rect2(x, y, 12, 4), Color("#7a624a"))
-			canvas.draw_rect(Rect2(x + 1, y + 4, 2, 6), Color("#394d48"))
-			canvas.draw_rect(Rect2(x + 9, y + 4, 2, 6), Color("#394d48"))

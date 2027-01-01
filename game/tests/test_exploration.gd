@@ -76,6 +76,9 @@ func _run() -> void:
 	world.size = Vector2(1000, 460)
 	_check(world._can_stand(Map.SPAWN), "Ingreso libre de obstáculos")
 	var grid := _walking_grid(world)
+	for sites in [World.vendor_positions(), World.service_positions()]:
+		for id in sites:
+			_check(not _walk_to(world, grid, sites[id]).is_empty(), "Servicio accesible desde el ingreso: " + str(id))
 	# Even the straight-line minimum in v2 was longer for these journeys.
 	var v2_minimum := {"fisica": 8.85, "sis_a": 19.88, "basicas": 18.92}
 	var ids := {}

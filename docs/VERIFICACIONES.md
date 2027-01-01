@@ -1,5 +1,62 @@
 # Registro de verificaciones
 
+## Campus, aulas y laboratorios · 1 de enero de 2027
+
+Revisión sobre la base `e57f181`. Godot 4.7.2 estable en Windows, con perfiles
+aislados. Se ejecutaron las 38 suites durante la integración, con 126.483
+aserciones en los últimos registros por suite y cero fallos. Se repitieron
+las pruebas afectadas después de los ajustes de presentación, pasillos,
+lentes y agenda. Se comprobó el resultado de cada script además del código
+de salida. La primera ejecución de `test_large_campus.gd` mostró que se había
+acortado el pasillo del Bloque 100 y se restauró la posición de la escalera.
+La repetición completó 1.399 aserciones sin fallos.
+
+| Comprobación | Resultado |
+|---|---|
+| `test_classroom_layout.gd` | 9.098 aserciones. 56 ambientes de enseñanza, 22 cantidades de asientos, siete laboratorios de ciencias y un centro de datos. Distribución repetible, muebles y rutas. |
+| `test_campus_services.gd` | 370 aserciones. Prácticas, lentes, agenda, apuntes, cobro único, repaso, reto, logros y pantallas a 900 × 640 al 120 %. |
+| `test_campus_signs.gd` y `test_exploration.gd` | 682 y 532 aserciones. Accesos, rótulos y rutas desde el ingreso a las dos fotocopiadoras y seis puestos. |
+| `test_options_achievements.gd` | 243 aserciones. Opciones, perfiles, medallas y filtros por teclado. |
+| Exportación local | El ejecutable Windows x64 exportado completó 120 iteraciones sin ventana. Las 22 capturas nuevas proceden de Godot con ANGLE. Se conservaron ocho vistas anteriores. |
+
+El entorno aislado informó de la lectura fallida del almacén de certificados
+de Windows. La prueba de almacenamiento fuerza una copia de respaldo fallida
+y comprueba la recuperación. En los registros finales no aparecen errores de
+script. La sesión no verifica equipos distintos, uso prolongado, accesos
+institucionales, ni pruebas presenciales con estudiantes. Las fotos aportadas
+permanecen fuera de los paquetes. [Comparativa y referencias](AULAS_Y_SERVICIOS.md).
+
+## Guía para agentes y ejecución · 21 de diciembre de 2026
+
+Se revisó el código `e57f181` para describir producto, entradas, datos,
+persistencia, responsabilidades, herramientas y pendientes. El
+[mapa del código](MAPA_DEL_CODIGO.md) cubre los 72 scripts de ejecución y
+[Desarrollo local](DESARROLLO_LOCAL.md) identifica las 34 suites existentes.
+Se comprobaron los enlaces locales, encabezados enlazados e inventarios frente
+a los archivos del checkout. La revisión es documental; no altera el juego.
+
+En Windows se comprobó Godot `4.7.2.stable.official.ed1daf0bf` y Python 3.14.7.
+Con `APPDATA` aislado en
+`game/.test-artifacts/agente-documentacion-appdata` terminaron con código cero
+la importación del editor y el arranque headless de 120 iteraciones. Pasaron
+`test_student_simulation.gd` (1.722 aserciones), `test_game_integration.gd`
+(21) y `test_ui_design.gd` (479): 2.222 aserciones, cero fallos y ningún
+`SCRIPT ERROR`. Los registros están en
+`game/.test-artifacts/agente-documentacion-tests/`. También se ejecutó
+`python game/packaging/build_beta.py --help` para comprobar la interfaz del
+empaquetador y se verificó la sintaxis PowerShell de los bloques documentados.
+
+El aviso del almacén de certificados de Windows volvió a aparecer; los procesos
+de comprobación finalizaron correctamente. La importación reescribió saltos de
+línea de metadatos SVG; se contrastó su contenido con `HEAD` y se conservaron
+sin cambios de contenido en el diff final.
+
+No se repitió la batería completa de 34 suites, no se regeneraron capturas
+versionadas ni paquetes y no se ejecutaron los ejemplos Linux/macOS. Sus
+comandos y límites se revisaron contra configuración y herramientas existentes;
+esto no equivale a validar instalaciones en esos sistemas. Las cifras de
+entregas anteriores permanecen identificadas como resultados históricos.
+
 ## Interfaz y requisitos adoptados · 3 de diciembre de 2026
 
 Base `ee3adb5`; cambio de interfaz todavía sin commit al registrar la ejecución.

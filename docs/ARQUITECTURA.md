@@ -1,13 +1,16 @@
 # Arquitectura
 
-Revisión del 9 de noviembre de 2026. Código de referencia `4095c2e`.
+Revisión del 21 de diciembre de 2026. Código de referencia `e57f181`.
 La evolución de los módulos se recoge en el [historial técnico](HISTORIAL_COMMITS.md).
+Para una entrada completa, consultar la [guía para agentes](GUIA_PARA_AGENTES.md)
+y el [inventario de los 72 scripts](MAPA_DEL_CODIGO.md).
 
 ## Alcance
 
 SIS-INF es un juego de escritorio desarrollado con Godot. El motor académico,
 la exploración y los minijuegos funcionan localmente. Las partidas y preferencias
-se guardan en archivos JSON en `user://`.
+se guardan en archivos JSON en `user://`; las preferencias usan `ConfigFile`
+en `settings.cfg`.
 
 ## Raíz del repositorio
 
@@ -38,6 +41,9 @@ interfaz invente resultados.
 | `game/scripts/simulation_procedures.gd` | Define los pasos simulados de cada trámite. |
 | `game/scripts/simulation_commands.gd` | Analiza comandos de la consola opcional y delega las acciones al modelo. |
 | `game/scripts/simulation_save_store.gd` | Lee, guarda y elimina espacios de partida; encapsula los archivos y respaldos locales. |
+| `game/scripts/global_profile_store.gd` | Carga y guarda logros globales con temporal, preservación del perfil dañado y bloqueo si no puede conservarlo. |
+| `game/scripts/ui_design.gd`, `ui_icons.gd`, `ui_components.gd` | Tipografía y colores compartidos, 36 iconos originales e indicadores reutilizables de necesidades. La migración de todas las vistas sigue parcial. |
+| `game/scripts/campus_daily.gd`, `campus_classes.gd` | Necesidades, economía, mochila, rasgos, horarios, talleres y textos de clase, coordinados por exploración. |
 | `game/scripts/achievement_catalog.gd` | Catálogo e identificadores de logros globales. |
 | `game/scripts/catalog.gd`, `uto_curricula.gd` | Carreras, menciones, materias y datos curriculares usados por el juego. |
 | `game/scripts/career_story.gd`, `career_story_ui.gd` | Motor y pantallas de la historia demostrativa. La historia usa la simulación sin ocupar una partida guardada. |
@@ -74,8 +80,9 @@ Las llamadas habituales del modelo son `eligibility()`, `enroll()`,
 presenta; las vistas no deben alterar directamente los estados para sortear
 esas validaciones.
 
-La navegación principal usa botones y páginas explícitas. La interfaz no debe
-requerir rueda, barras de desplazamiento ni sliders.
+La navegación principal usa botones y páginas explícitas. Los menús no deben
+requerir rueda, barras de desplazamiento ni sliders. Mapa y malla permiten
+zoom con rueda y conservan la alternativa de teclado.
 
 ### Estado espacial y recreativo
 

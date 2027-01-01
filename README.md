@@ -28,6 +28,7 @@ godot --path game
 
 ## Documentación y contribuciones
 
+- [Guía completa para agentes](docs/GUIA_PARA_AGENTES.md): descripción del juego, flujos, datos, reglas de trabajo y pendientes; [mapa del código](docs/MAPA_DEL_CODIGO.md) y [ejecución local](docs/DESARROLLO_LOCAL.md).
 - [Cómo jugar la campaña estudiantil](docs/GUIA_Y_RUTINA_ESTUDIANTIL.md).
 - [Estado del juego](docs/ESTADO_ACTUAL.md) y [guías por tema](docs/README.md).
 - [Pruebas y publicaciones automáticas](docs/AUTOMATIZACION.md).

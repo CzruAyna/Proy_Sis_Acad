@@ -21,8 +21,22 @@ const EXAMPLES := {
 	"QMC 1100": ["2 H₂ + O₂ → 2 H₂O", "Se conservan H y O", "2 mol de H₂ dan 2 mol de H₂O"],
 	"SIS 1110": ["suma ← 0", "Para n en [2, 3, 4]: suma ← suma + n", "Mostrar suma → 9"],
 	"SIS 2210": ["función doble(n)", "    devolver 2 × n", "doble(4) → 8"],
-	"INF 1210": ["A = {1, 2, 3}; B = {2, 4}", "A ∩ B contiene sus elementos comunes", "A ∩ B = {2}"],
-	"INF 2430": ["SELECT nombre", "FROM estudiantes", "WHERE periodo = 1;"]
+	"INF 1210": ["A = {1, 2, 3}; B = {2, 4}", "Intersección de A y B", "El único elemento común es 2"],
+	"INF 2430": ["SELECT nombre", "FROM estudiantes", "WHERE periodo = 1;"],
+	"SIS 2310": ["Cola FIFO · llegan A, B, C", "Sale A · quedan B, C", "El siguiente en salir es B"],
+	"SIS 2330": ["Clase Punto · coordenadas x, y", "p = Punto(3, 4)", "Distancia al origen = 5"],
+	"SIS 2220": ["Activos = pasivos + patrimonio", "Activos 90 · pasivos 35", "Patrimonio = 90 - 35 = 55"],
+	"SIS 2320": ["Planificar · fijar metas", "Organizar · asignar recursos", "Controlar · comparar resultados"],
+	"INF 2310": ["Turnos de CPU · 2 ms por turno", "A requiere 3 ms y B requiere 2 ms", "Orden de turnos · A, B, A"],
+	"INF 2410": ["Puerta AND de dos entradas", "A = 1, B = 0", "A AND B = 0"],
+	"MAT 1105": ["Bisección · f(x) = x² - 2", "Intervalo [1, 2] · f(1.5) = 0.25", "Nuevo intervalo [1, 1.5]"],
+	"MAT 1437": ["Ensayo con moneda equilibrada", "Dos lanzamientos independientes", "P(dos caras) = 1/2 × 1/2 = 1/4"],
+	"INF 3510": ["Red local · topología estrella", "Cada equipo se une al conmutador", "5 equipos · 5 enlaces al centro"],
+	"INF 3520": ["Transferencia entre dos cuentas", "Restar 5 de A · sumar 5 a B", "Confirmar ambos cambios o ninguno"],
+	"SIS 2430": ["Traslación en el plano", "P = (2, 1) · vector (3, 4)", "P nuevo = (5, 5)"],
+	"INF 3641": ["Búsqueda binaria · buscar 7", "Lista ordenada [2, 5, 7]", "5 < 7 · buscar a la derecha"],
+	"INF 3631": ["Análisis léxico · x = 2", "Identificador, asignación, número", "3 componentes léxicos"],
+	"INF 3620": ["Resolución de nombres", "Consultar por un nombre DNS", "Un registro A contiene una IPv4"]
 }
 
 
@@ -139,6 +153,6 @@ static func visible_lines(row: Dictionary, minutes: float) -> int:
 static func timing(row: Dictionary) -> String:
 	var start := int(row["start"])
 	var end := start + DURATION
-	return "%s %02d:%02d–%02d:%02d · %s · Piso %d" % [
-		DAYS[row["day"]], start / 60, start % 60, end / 60, end % 60, row["room"], row["floor"]
+	return "%s %02d:%02d–%02d:%02d · %s · %s" % [
+		DAYS[row["day"]], start / 60, start % 60, end / 60, end % 60, row["room"], Map.floor_label(row["floor"])
 	]
