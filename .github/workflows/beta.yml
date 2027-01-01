@@ -43,14 +43,8 @@ jobs:
     needs: [version, tests]
     strategy:
       matrix:
-        include:
-          - target: windows
-            runner: ubuntu-24.04
-          - target: linux
-            runner: ubuntu-24.04
-          - target: macos
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+        target: [windows, linux, macos]
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       VERSION: ${{ needs.version.outputs.number }}

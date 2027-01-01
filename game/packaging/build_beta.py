@@ -6,6 +6,7 @@ import hashlib
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -85,12 +86,43 @@ def linux_package(stage, stem, names):
     return output
 
 
+def verify_macos_package(output):
+    """Validate the Universal 2 ZIP produced by the pinned Godot template."""
+    contents = "SIS-INF.app/Contents/"
+    with zipfile.ZipFile(output) as archive:
+        damaged = archive.testzip()
+        if damaged:
+            raise ValueError(f"Archivo dañado en el ZIP de macOS: {damaged}")
+        files = {item.filename: item for item in archive.infolist()}
+        for path in ("Info.plist", "MacOS/SIS-INF", "Resources/SIS-INF.pck",
+                     "_CodeSignature/CodeResources"):
+            entry = files.get(contents + path)
+            if not entry or not entry.file_size:
+                raise ValueError(f"Falta un recurso de macOS o está vacío: {path}")
+        binary = files[contents + "MacOS/SIS-INF"]
+        if binary.create_system != 3 or not (binary.external_attr >> 16) & 0o100:
+            raise ValueError("El binario de macOS no tiene permiso de ejecución.")
+        with archive.open(binary) as stream:
+            header = stream.read(48)
+        # The template uses a big-endian fat_header and two 20-byte fat_arch records.
+        if len(header) != 48 or struct.unpack_from(">II", header) != (0xCAFEBABE, 2):
+            raise ValueError("Se esperaba un binario universal de dos arquitecturas.")
+        architectures = set()
+        for cpu, _, offset, size, _ in struct.iter_unpack(">5I", header[8:]):
+            if offset < len(header) or not size or offset + size > binary.file_size:
+                raise ValueError("Sección de arquitectura fuera del binario de macOS.")
+            architectures.add(cpu)
+        if architectures != {0x01000007, 0x0100000C}:  # x86_64 and arm64
+            raise ValueError("El paquete de macOS debe incluir Intel y Apple Silicon.")
+
+
 def macos_package(stage, stem, app_archive, names):
     output = stage / f"{stem}-macOS-Universal.zip"
     app_archive.replace(output)
     with zipfile.ZipFile(output, "a", zipfile.ZIP_DEFLATED) as archive:
         for name in names:
             archive.write(stage / name, name)
+    verify_macos_package(output)
     return output
 
 
@@ -182,7 +214,7 @@ def main():
     args = parser.parse_args()
     try:
         build(args)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
 
 

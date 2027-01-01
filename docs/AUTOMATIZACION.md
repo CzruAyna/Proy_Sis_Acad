@@ -18,6 +18,15 @@ etapa tiene permiso de escritura y usa el token del propio workflow.
 La página de Actions muestra el resultado
 por etapa y conserva los archivos de cada compilación durante siete días.
 
+Los tres destinos se exportan en Ubuntu con las plantillas de Godot.
+La [ejecución del 1 de enero de 2027](https://github.com/CzruAyna/Proy_Sis_Acad/actions/runs/53167971392)
+agotó la espera de un equipo macOS ARM64. Para evitar esa dependencia, el
+flujo genera el ZIP universal con la [firma ad hoc integrada en Godot](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_macos.html).
+El empaquetador comprueba la integridad del ZIP, el permiso de ejecución,
+las secciones Intel y ARM64 del binario, el PCK, el manifiesto de la aplicación
+y la presencia de recursos de firma. Estas comprobaciones no validan la firma
+ante Apple ni sustituyen el arranque en el sistema de destino.
+
 Para comprobar la instalación de un paquete, sigue la
 [guía de la beta](INSTALADORES_BETA.md). La compilación de macOS usa firma ad
 hoc. La notarización y la prueba gráfica en Linux y macOS siguen pendientes.
